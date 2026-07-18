@@ -1,0 +1,824 @@
+{
+  "document": {
+    "title": "Complete AGV Hardware Rebuild Reference",
+    "version": "1.0.0",
+    "created_date": "2026-07-18",
+    "purpose": "Provide one evidence-based file from which an AI agent can rebuild the same physical robot using the same hardware without depending on the legacy software implementation.",
+    "scope": [
+      "Physical hardware inventory",
+      "Known electrical and communication wiring",
+      "Linux device interfaces",
+      "Hardware data types and units",
+      "ROS 2 interfaces",
+      "Coordinate frames and kinematic conventions",
+      "Manual, mapping and navigation data flow",
+      "Health and safety requirements",
+      "Known unknowns and required physical measurements"
+    ],
+    "evidence_policy": {
+      "CONFIRMED": "Supported by repository records and/or live robot inspection.",
+      "CONFIGURED_NOT_CALIBRATED": "Present in active configuration but not validated by a controlled physical measurement.",
+      "INFERRED": "Plausible interpretation that must not be treated as a confirmed design fact.",
+      "UNKNOWN": "No reliable evidence is available.",
+      "rule": "Do not replace UNKNOWN or CONFIGURED_NOT_CALIBRATED values with guesses."
+    }
+  },
+  "agent_operating_rules": [
+    "Prevent unintended robot movement.",
+    "Inspect and validate the physical robot before enabling motor commands.",
+    "Use one authoritative component to write ODrive velocity commands.",
+    "Start with zero wheel velocity and stop with zero wheel velocity.",
+    "Do not run motor calibration while the drive wheels support the robot.",
+    "Do not enable autonomous motion unless ODrive, both encoders, LiDAR, odometry and localization are healthy.",
+    "Use a physical method to disconnect motor power during initial testing.",
+    "Do not describe software safety as a substitute for a rated hardwired emergency-stop circuit.",
+    "Follow REP-103: X forward, Y left, Z up, positive yaw counterclockwise.",
+    "Keep simulation dimensions separate from physical robot dimensions.",
+    "Require physical test evidence before claiming calibration, mapping or navigation success."
+  ],
+  "system_architecture": {
+    "status": "CONFIRMED",
+    "robot_type": "Two-wheel differential-drive indoor mobile robot",
+    "main_computer": "Raspberry Pi 4",
+    "operating_system": "Linux",
+    "robotics_framework": "ROS 2 Jazzy",
+    "motor_controller": "ODrive v3.6",
+    "drive_motors": "Two direct-drive hoverboard hub motors with Hall feedback",
+    "primary_navigation_sensor": "YDLidar S2PRO-class 2D LiDAR using working X3-style serial settings",
+    "secondary_sensor_controller": "ESP32-class controller through a CH340 USB serial interface",
+    "secondary_sensor": "Digital compass",
+    "camera": "USB UVC camera",
+    "operator_interface": "Web dashboard",
+    "required_coordinate_chain": [
+      "map",
+      "odom",
+      "base_link",
+      "laser_frame"
+    ]
+  },
+  "hardware": {
+    "raspberry_pi": {
+      "status": "CONFIRMED",
+      "model": "Raspberry Pi 4",
+      "architecture_observed": "aarch64",
+      "responsibilities": [
+        "Run Linux",
+        "Run ROS 2 Jazzy",
+        "Read ODrive and sensor telemetry",
+        "Calculate wheel odometry",
+        "Run SLAM Toolbox",
+        "Run map server and AMCL",
+        "Run Nav2",
+        "Enforce command arbitration and software safety",
+        "Serve the web dashboard",
+        "Serve or supervise the camera stream"
+      ],
+      "observed_ros_domain_id": 30,
+      "observed_rmw_implementation": "rmw_fastrtps_cpp",
+      "observed_dds_transport": "Fast DDS UDP-only profile",
+      "health_data": {
+        "cpu_temperature": {
+          "type": "float",
+          "unit": "degrees Celsius"
+        },
+        "memory_available": {
+          "type": "float",
+          "unit": "percent"
+        },
+        "disk_free": {
+          "type": "float",
+          "unit": "percent"
+        },
+        "time_synchronized": {
+          "type": "boolean"
+        }
+      }
+    },
+    "odrive": {
+      "status": "CONFIRMED",
+      "model": "ODrive v3.6",
+      "firmware_record": {
+        "value": "0.5.1",
+        "status": "CONFIRMED_IN_EXISTING_RECORDS_REVERIFY_ON_DEVICE"
+      },
+      "pi_connection": "USB",
+      "observed_linux_device": "/dev/ttyACM0",
+      "stable_by_id_path": {
+        "value": null,
+        "status": "UNKNOWN",
+        "required_action": "Record the actual /dev/serial/by-id symlink before deployment."
+      },
+      "axis_assignment": {
+        "axis0": {
+          "motor_output": "M0",
+          "physical_wheel": "left"
+        },
+        "axis1": {
+          "motor_output": "M1",
+          "physical_wheel": "right"
+        }
+      },
+      "configuration": {
+        "motor_mode": "high-current motor mode",
+        "pole_pairs": 15,
+        "encoder_mode": "Hall",
+        "encoder_cpr": 90,
+        "calibration_current_amps": 8.0,
+        "resistance_calibration_voltage_volts": 4.0,
+        "control_mode": "velocity closed-loop",
+        "existing_maximum_command_turns_per_second": 2.0
+      },
+      "direction_convention": {
+        "left_encoder_sign": 1,
+        "right_encoder_sign": -1,
+        "existing_physical_forward_output": {
+          "axis0_input_vel": "positive",
+          "axis1_input_vel": "negative"
+        },
+        "reason": "The two hub motors face opposite physical directions.",
+        "status": "CONFIGURED_NOT_CALIBRATED",
+        "required_test": "With wheels raised, test each wheel separately at low positive and negative command."
+      },
+      "readable_data": {
+        "serial_number": {
+          "source": "odrv.serial_number",
+          "type": "string or integer converted to string",
+          "unit": null
+        },
+        "bus_voltage": {
+          "source": "odrv.vbus_voltage",
+          "type": "float",
+          "unit": "volts"
+        },
+        "axis_state": {
+          "sources": [
+            "odrv.axis0.current_state",
+            "odrv.axis1.current_state"
+          ],
+          "type": "integer enum",
+          "unit": null
+        },
+        "axis_error": {
+          "sources": [
+            "odrv.axis0.error",
+            "odrv.axis1.error"
+          ],
+          "type": "integer bitmask",
+          "unit": null
+        },
+        "motor_error": {
+          "sources": [
+            "odrv.axis0.motor.error",
+            "odrv.axis1.motor.error"
+          ],
+          "type": "integer bitmask",
+          "unit": null
+        },
+        "encoder_error": {
+          "sources": [
+            "odrv.axis0.encoder.error",
+            "odrv.axis1.encoder.error"
+          ],
+          "type": "integer bitmask",
+          "unit": null
+        },
+        "controller_error": {
+          "sources": [
+            "odrv.axis0.controller.error",
+            "odrv.axis1.controller.error"
+          ],
+          "type": "integer bitmask",
+          "unit": null
+        },
+        "motor_calibrated": {
+          "sources": [
+            "odrv.axis0.motor.is_calibrated",
+            "odrv.axis1.motor.is_calibrated"
+          ],
+          "type": "boolean",
+          "unit": null
+        },
+        "encoder_ready": {
+          "sources": [
+            "odrv.axis0.encoder.is_ready",
+            "odrv.axis1.encoder.is_ready"
+          ],
+          "type": "boolean",
+          "unit": null
+        },
+        "wheel_position": {
+          "sources": [
+            "odrv.axis0.encoder.pos_estimate",
+            "odrv.axis1.encoder.pos_estimate"
+          ],
+          "type": "float",
+          "unit": "turns",
+          "important_rule": "pos_estimate is already a multi-turn revolution value. Do not divide or multiply it by encoder CPR."
+        },
+        "wheel_velocity": {
+          "sources": [
+            "odrv.axis0.encoder.vel_estimate",
+            "odrv.axis1.encoder.vel_estimate"
+          ],
+          "type": "float",
+          "unit": "turns per second"
+        }
+      },
+      "writable_motor_data": {
+        "sources": [
+          "odrv.axis0.controller.input_vel",
+          "odrv.axis1.controller.input_vel"
+        ],
+        "type": "float",
+        "unit": "turns per second",
+        "ownership_rule": "Exactly one process may write these values.",
+        "default_value": 0.0,
+        "shutdown_value": 0.0
+      }
+    },
+    "hoverboard_drive": {
+      "status": "CONFIRMED",
+      "motor_count": 2,
+      "motor_type": "Direct-drive hoverboard hub motor",
+      "feedback": "Digital Hall sensors connected to ODrive",
+      "gear_ratio": {
+        "value": 1.0,
+        "status": "INFERRED_FROM_DIRECT_DRIVE",
+        "required_action": "Confirm that no mechanical reduction exists."
+      },
+      "configured_geometry": {
+        "status": "CONFIGURED_NOT_CALIBRATED",
+        "wheel_diameter": {
+          "inches": 7.0,
+          "millimeters": 177.8,
+          "meters": 0.1778
+        },
+        "wheel_separation": {
+          "inches": 13.0,
+          "millimeters": 330.2,
+          "meters": 0.3302,
+          "definition": "Effective center-to-center lateral distance between the left and right wheel contact paths."
+        },
+        "wheel_circumference_meters": 0.558575173
+      },
+      "required_physical_calibration": [
+        "Five low-speed one-meter straight tests",
+        "At least three clockwise physical 360-degree rotations",
+        "At least three counterclockwise physical 360-degree rotations",
+        "Square-path closure test in both directions"
+      ]
+    },
+    "lidar": {
+      "status": "CONFIRMED_OPERATIONAL_CLASS_EXACT_LABEL_UNVERIFIED",
+      "identified_class": "YDLidar S2PRO-class",
+      "usb_interface": "CP2102-class USB serial adapter",
+      "observed_linux_device": "/dev/ttyUSB0",
+      "stable_by_id_path": {
+        "value": null,
+        "status": "UNKNOWN",
+        "required_action": "Record the actual /dev/serial/by-id symlink."
+      },
+      "working_serial_configuration": {
+        "profile_style": "YDLidar X3-style",
+        "baud_rate": 115200,
+        "single_channel": true,
+        "fixed_resolution": true,
+        "reversion": false,
+        "inverted": true,
+        "auto_reconnect": true,
+        "support_motor_dtr": true,
+        "intensity_enabled": false,
+        "sample_rate_driver_value": 3
+      },
+      "scan_configuration": {
+        "angle_min_degrees": -180.0,
+        "angle_max_degrees": 180.0,
+        "minimum_range_meters": 0.12,
+        "maximum_range_meters": 8.0,
+        "configured_frequency_hz": 8.0,
+        "live_observed_frequency_hz_2026_07_18": 11.47,
+        "historically_observed_beam_count": 270,
+        "beam_count_rule": "Measure at runtime; do not hard-code 270 as a universal sensor fact."
+      },
+      "ros_interface": {
+        "topic": "/scan",
+        "message_type": "sensor_msgs/msg/LaserScan",
+        "frame_id": "laser_frame",
+        "field_units": {
+          "angle_min": "radians",
+          "angle_max": "radians",
+          "angle_increment": "radians",
+          "time_increment": "seconds",
+          "scan_time": "seconds",
+          "range_min": "meters",
+          "range_max": "meters",
+          "ranges": "meters",
+          "intensities": "sensor-specific or empty"
+        }
+      },
+      "uses": [
+        "SLAM Toolbox mapping",
+        "AMCL localization",
+        "Nav2 global and local obstacle layers",
+        "Software obstacle zones",
+        "Web dashboard visualization"
+      ],
+      "autonomous_safety_rule": "Missing, stale, invalid or disconnected LiDAR must assert stop and block autonomous motion."
+    },
+    "esp32_compass": {
+      "status": "CONFIRMED_CONTROLLER_CLASS_EXACT_MODELS_UNVERIFIED",
+      "controller": "ESP32-class board",
+      "usb_adapter": "CH340-class USB serial interface",
+      "configured_stable_device_path": "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5A46089667-if00",
+      "observed_fallback_device": "/dev/ttyACM1",
+      "device_path_rule": "Reverify the by-id link on the robot because CH340 adapters often enumerate differently.",
+      "serial_configuration": {
+        "baud_rate": 115200,
+        "data_format": "UTF-8 text lines containing JSON and/or human-readable heading lines",
+        "dtr_rts": "May be toggled deliberately for reset; do not leave the controller held in reset.",
+        "reconnect_behavior": "Bounded retry with explicit RECOVERING and DISCONNECTED health states."
+      },
+      "compass_i2c_wiring": {
+        "sda": "ESP32 GPIO17",
+        "scl": "ESP32 GPIO18",
+        "address_hex": "0x2C",
+        "power_voltage": {
+          "value": null,
+          "status": "UNKNOWN"
+        },
+        "ground": "Common ESP32/compass ground; exact connector pin is UNKNOWN."
+      },
+      "incoming_data": {
+        "heading": {
+          "type": "float",
+          "unit": "degrees",
+          "validity": "Must be finite and accompanied by receive-time freshness."
+        },
+        "direction": {
+          "type": "string",
+          "examples": [
+            "N",
+            "NE",
+            "E",
+            "SE",
+            "S",
+            "SW",
+            "W",
+            "NW"
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "firmware_version": {
+          "type": "string"
+        },
+        "status_or_error": {
+          "type": "string"
+        }
+      },
+      "approved_use": "Display and hardware diagnostics only",
+      "prohibited_until_separate_validation": [
+        "Wheel odometry correction",
+        "SLAM heading correction",
+        "AMCL correction",
+        "Nav2 orientation control"
+      ],
+      "reason": "Indoor magnetic fields, steel structures, motor currents and unknown sensor calibration can corrupt heading."
+    },
+    "camera": {
+      "status": "CONFIRMED_EXACT_MODEL_UNVERIFIED",
+      "type": "USB UVC camera",
+      "observed_linux_device": "/dev/video0",
+      "opencv_device_index": 0,
+      "existing_transport": "MJPEG over HTTP",
+      "existing_port": 8080,
+      "existing_stream_path": "/stream",
+      "existing_jpeg_quality": 80,
+      "current_use": "Remote viewing only",
+      "telemetry_types": {
+        "connected": "boolean",
+        "frame_width_px": "integer",
+        "frame_height_px": "integer",
+        "frame_rate_hz": "float",
+        "last_frame_age_sec": "float"
+      },
+      "safety_rule": "Camera failure must not interfere with zero-command behavior and must not be treated as a navigation sensor."
+    },
+    "battery_and_power": {
+      "status": "PARTIALLY_CONFIRMED",
+      "confirmed_data": {
+        "odrive_bus_voltage_available": true,
+        "voltage_type": "float",
+        "voltage_unit": "volts",
+        "legacy_dashboard_zero_percent_volts": 33.0,
+        "legacy_dashboard_one_hundred_percent_volts": 41.0
+      },
+      "inference": "Possibly a 10-series or nominal 36 V lithium battery",
+      "unknowns": [
+        "Cell chemistry",
+        "Series and parallel cell count",
+        "Capacity in amp-hours or watt-hours",
+        "Maximum continuous and peak current",
+        "BMS model and current rating",
+        "Charger model and charging profile",
+        "Main and branch fuse ratings",
+        "Wire gauges",
+        "Connector ratings",
+        "DC/DC converter models and ratings",
+        "Grounding and shielding arrangement",
+        "Physical emergency-stop power interruption design"
+      ],
+      "rule": "Do not design fuse, wire, charger or converter values from the 33-41 V dashboard estimate."
+    }
+  },
+  "known_wiring": {
+    "status": "PARTIALLY_CONFIRMED",
+    "logical_diagram": [
+      "Battery/power distribution -> ODrive DC bus",
+      "ODrive axis0/M0 phase and Hall connections -> left hoverboard motor",
+      "ODrive axis1/M1 phase and Hall connections -> right hoverboard motor",
+      "Raspberry Pi USB -> ODrive",
+      "Raspberry Pi USB -> ESP32/CH340",
+      "Raspberry Pi USB -> YDLidar/CP2102",
+      "Raspberry Pi USB -> UVC camera",
+      "ESP32 GPIO17/SDA -> compass SDA",
+      "ESP32 GPIO18/SCL -> compass SCL",
+      "ESP32 ground -> compass ground"
+    ],
+    "critical_missing_wiring_information": [
+      "Battery and BMS terminal diagram",
+      "Main contactor and emergency-stop circuit",
+      "Fuse locations and values",
+      "ODrive power connector pinout",
+      "ODrive motor phase wire colors",
+      "ODrive Hall connector pinout and wire colors for both motors",
+      "Raspberry Pi regulated power connection",
+      "ESP32 and compass supply voltage and power pins",
+      "LiDAR supply details",
+      "Grounding, shielding and noise filtering",
+      "Charging connector and charger wiring"
+    ],
+    "required_action": "Photograph, label and continuity-check all physical wiring before replacing or disconnecting it."
+  },
+  "physical_geometry_and_tf": {
+    "base_link_definition": {
+      "recommended_origin": "Center between the two wheel contact centers on the drive axle line.",
+      "status": "REQUIRES_PHYSICAL_MARKING"
+    },
+    "required_tf_chain": {
+      "map_to_odom": {
+        "publisher_during_mapping": "SLAM Toolbox",
+        "publisher_during_localization": "AMCL",
+        "publisher_count_rule": 1
+      },
+      "odom_to_base_link": {
+        "publisher": "Wheel odometry node",
+        "publisher_count_rule": 1
+      },
+      "base_link_to_laser_frame": {
+        "publisher": "Static transform publisher",
+        "publisher_count_rule": 1
+      }
+    },
+    "lidar_transform": {
+      "status": "CONFIGURED_PLACEHOLDER_REQUIRES_MEASUREMENT",
+      "parent": "base_link",
+      "child": "laser_frame",
+      "configured_values": {
+        "x_meters": 0.0,
+        "y_meters": 0.0,
+        "z_meters": 0.02,
+        "roll_radians": 0.0,
+        "pitch_radians": 0.0,
+        "yaw_radians": 0.0
+      },
+      "measurements_required": [
+        "X: positive forward distance from base_link origin to LiDAR center",
+        "Y: positive left distance from base_link origin to LiDAR center",
+        "Z: positive upward distance from the base reference plane",
+        "Yaw: LiDAR zero-angle alignment relative to robot-forward X"
+      ]
+    }
+  },
+  "kinematics_and_odometry": {
+    "encoder_source": "ODrive encoder.pos_estimate",
+    "source_unit": "turns",
+    "initial_values_status": "CONFIGURED_NOT_CALIBRATED",
+    "equations": {
+      "signed_left_delta_turns": "left_encoder_sign * (left_current_turns - left_previous_turns)",
+      "signed_right_delta_turns": "right_encoder_sign * (right_current_turns - right_previous_turns)",
+      "left_distance_m": "signed_left_delta_turns * pi * wheel_diameter_m / gear_ratio",
+      "right_distance_m": "signed_right_delta_turns * pi * wheel_diameter_m / gear_ratio",
+      "center_distance_m": "(left_distance_m + right_distance_m) / 2",
+      "rep103_yaw_change_rad": "(right_distance_m - left_distance_m) / wheel_separation_m",
+      "midpoint_x_update": "x_new = x_old + center_distance_m * cos(yaw_old + yaw_change_rad / 2)",
+      "midpoint_y_update": "y_new = y_old + center_distance_m * sin(yaw_old + yaw_change_rad / 2)",
+      "yaw_update": "yaw_new = normalize(yaw_old + yaw_change_rad)"
+    },
+    "sign_warning": "Legacy code contained conflicting yaw/motor sign conventions. Verify forward X and positive counterclockwise yaw physically before accepting the equation implementation.",
+    "implementation_rules": [
+      "Integrate encoder deltas, not absolute positions.",
+      "Initialize previous readings without integrating the initial absolute value.",
+      "Reject non-finite values and impossible discontinuities.",
+      "Use monotonic time for sample intervals and stale detection.",
+      "Do not integrate stale or invalid samples.",
+      "Hold pose and publish zero velocity during temporary encoder staleness.",
+      "Reject reconnection jumps.",
+      "Publish odom to base_link from exactly one node.",
+      "Keep compass completely outside wheel odometry.",
+      "Store calibrated geometry in one authoritative physical configuration."
+    ],
+    "ros_output": {
+      "topic": "/odom",
+      "message_type": "nav_msgs/msg/Odometry",
+      "parent_frame": "odom",
+      "child_frame": "base_link",
+      "pose_units": {
+        "x": "meters",
+        "y": "meters",
+        "orientation": "quaternion representing radians"
+      },
+      "twist_units": {
+        "linear_x": "meters per second",
+        "angular_z": "radians per second"
+      }
+    }
+  },
+  "hardware_adapter_data_contracts": {
+    "odrive_telemetry": {
+      "ros_topic": "/agv/hardware/odrive_telemetry",
+      "ros_type": "std_msgs/msg/String containing JSON during prototype phase",
+      "required_json_example": {
+        "connected": true,
+        "serial_number": "string",
+        "bus_voltage_v": 38.5,
+        "axis0_state": 8,
+        "axis1_state": 8,
+        "axis0_error": 0,
+        "axis1_error": 0,
+        "motor0_error": 0,
+        "motor1_error": 0,
+        "encoder0_error": 0,
+        "encoder1_error": 0,
+        "encoder0_ready": true,
+        "encoder1_ready": true,
+        "axis0_position_turns": 0.0,
+        "axis1_position_turns": 0.0,
+        "axis0_velocity_turns_per_sec": 0.0,
+        "axis1_velocity_turns_per_sec": 0.0
+      }
+    },
+    "compass_telemetry": {
+      "ros_topic": "/agv/hardware/compass_telemetry",
+      "ros_type": "std_msgs/msg/String containing JSON during prototype phase",
+      "required_json_example": {
+        "connected": true,
+        "ok": true,
+        "recovering": false,
+        "heading_deg": 123.4,
+        "direction": "SE",
+        "firmware_version": "unknown",
+        "detail": "latest status"
+      }
+    },
+    "camera_telemetry": {
+      "ros_topic": "/agv/hardware/camera_telemetry",
+      "ros_type": "std_msgs/msg/String containing JSON during prototype phase",
+      "required_json_example": {
+        "connected": true,
+        "ok": true,
+        "recovering": false,
+        "device": "/dev/video0",
+        "width_px": 0,
+        "height_px": 0,
+        "frame_rate_hz": 0.0,
+        "detail": "measured values required"
+      }
+    },
+    "unified_health": {
+      "ros_topic": "/agv/hardware/health",
+      "ros_type": "std_msgs/msg/String containing JSON",
+      "allowed_states": [
+        "OK",
+        "DEGRADED",
+        "STALE",
+        "DISCONNECTED",
+        "FAULT",
+        "RECOVERING"
+      ],
+      "standard_diagnostics_topic": "/diagnostics",
+      "standard_diagnostics_type": "diagnostic_msgs/msg/DiagnosticArray"
+    },
+    "safety_outputs": {
+      "autonomy_allowed": {
+        "topic": "/agv/safety/autonomy_allowed",
+        "type": "std_msgs/msg/Bool",
+        "qos": "reliable and transient-local",
+        "default": false
+      },
+      "stop_required": {
+        "topic": "/agv/safety/stop_required",
+        "type": "std_msgs/msg/Bool",
+        "qos": "reliable and transient-local",
+        "default": true
+      }
+    }
+  },
+  "required_data_flows": {
+    "hardware_health": [
+      "ODrive, encoders, LiDAR, ESP32/compass, camera and Raspberry Pi metrics",
+      "Hardware adapters validate and timestamp data",
+      "Unified health monitor applies monotonic freshness rules",
+      "Unified health states and ROS diagnostics",
+      "Autonomy gate and stop-required output"
+    ],
+    "manual_motion": [
+      "Browser dead-man control",
+      "Validated manual velocity request",
+      "Single command arbiter",
+      "Latched safety state machine",
+      "Velocity and acceleration limits",
+      "Differential-drive conversion",
+      "Single ODrive owner",
+      "Left and right wheel velocity commands"
+    ],
+    "mapping": [
+      "ODrive Hall positions",
+      "Calibrated wheel odometry",
+      "odom to base_link TF",
+      "YDLidar LaserScan",
+      "Measured base_link to laser_frame transform",
+      "SLAM Toolbox",
+      "map to odom TF and OccupancyGrid",
+      "Validated named map files"
+    ],
+    "localization": [
+      "Saved occupancy map",
+      "Map server",
+      "AMCL",
+      "Fresh LaserScan and wheel odometry",
+      "User-provided initial pose",
+      "AMCL map to odom TF",
+      "Localization confidence gate"
+    ],
+    "autonomous_navigation": [
+      "Dashboard destination",
+      "Nav2 NavigateToPose action",
+      "Global planner and global costmap",
+      "Local controller and local costmap",
+      "Velocity command",
+      "Single command arbiter",
+      "Safety and health gates",
+      "Differential-drive conversion",
+      "Single ODrive owner",
+      "Hoverboard wheels"
+    ]
+  },
+  "command_and_safety_architecture": {
+    "single_motor_owner_required": true,
+    "accepted_command_sources": [
+      "Manual dashboard",
+      "Nav2 autonomous controller"
+    ],
+    "arbitration_rule": "Only the deliberately selected robot mode may provide a nonzero command.",
+    "initial_low_speed_limits": {
+      "maximum_linear_velocity_mps": 0.15,
+      "maximum_angular_velocity_radps": 0.4,
+      "maximum_linear_acceleration_mps2": 0.15,
+      "maximum_angular_acceleration_radps2": 0.4,
+      "status": "INITIAL_CONSERVATIVE_LIMITS_REQUIRING_PHYSICAL_VALIDATION"
+    },
+    "required_stop_conditions": [
+      "Physical emergency stop active when implemented",
+      "Software emergency stop active",
+      "ODrive disconnected",
+      "ODrive axis, motor, encoder or controller fault",
+      "Either encoder not ready",
+      "Encoder telemetry stale",
+      "LiDAR missing, stale or invalid during autonomous operation",
+      "Odometry stale",
+      "Localization invalid or lost during autonomous operation",
+      "Velocity command stale",
+      "Invalid numeric command including NaN or infinity",
+      "Command outside configured limits",
+      "Motor owner starting or shutting down"
+    ],
+    "stop_behavior": [
+      "Command both wheel velocities to zero.",
+      "Cancel active autonomous goal when possible.",
+      "Latch the stop or fault reason.",
+      "Record monotonic and wall-clock timestamps.",
+      "Do not resume automatically after data recovers.",
+      "Require deliberate operator acknowledgement.",
+      "Revalidate critical hardware before returning to ready."
+    ],
+    "command_watchdog": {
+      "required": true,
+      "initial_timeout_seconds": 0.5,
+      "timeout_output": "zero velocity for both wheels"
+    },
+    "physical_emergency_stop": {
+      "status": "UNKNOWN_NOT_VERIFIED",
+      "required_for_production": true,
+      "minimum_concept": [
+        "Normally closed emergency-stop circuit",
+        "Rated hardware that interrupts motor power or ODrive enable",
+        "Status feedback to the Raspberry Pi",
+        "Manual reset that cannot be performed by a normal motion command",
+        "Electrical review by a competent engineer"
+      ]
+    }
+  },
+  "clean_rebuild_boundaries": {
+    "new_ros_package": "agv_robot",
+    "legacy_code_policy": "Use only as evidence. Do not copy its architecture or safety behavior without review.",
+    "components_to_create": [
+      "Read-only ODrive telemetry adapter",
+      "Single ODrive motor owner with startup, timeout and shutdown zeroing",
+      "LiDAR driver launch and health adapter",
+      "ESP32 compass adapter with bounded reconnect",
+      "Camera service and health adapter",
+      "Unified hardware health monitor",
+      "Latched safety state machine",
+      "Single manual/autonomous command arbiter",
+      "Calibrated wheel odometry node",
+      "Single authoritative TF configuration",
+      "SLAM Toolbox mapping launch",
+      "Map persistence service",
+      "AMCL localization launch",
+      "Low-speed Nav2 configuration",
+      "Dashboard and mission manager"
+    ],
+    "legacy_defects_not_to_reproduce": [
+      "More than one odom to base_link publisher",
+      "More than one direct ODrive owner",
+      "Fail-open motion when LiDAR data is missing or stale",
+      "Software emergency stop cleared by an ordinary drive command",
+      "Software emergency stop lost on process restart",
+      "Manual commands without a backend watchdog",
+      "Physical and simulation geometry mixed together",
+      "Plaintext deployment credentials",
+      "Disabled SSH host-key verification",
+      "Runtime patching of unrelated stock configuration as the authoritative setup",
+      "Automatic fault clearing followed by automatic movement"
+    ]
+  },
+  "mandatory_validation_before_navigation": {
+    "hardware": [
+      "Verify exact model labels and stable device paths.",
+      "Verify ODrive serial number, voltage, states, errors and encoder readiness.",
+      "Verify left and right wheel direction with wheels raised.",
+      "Verify zero command and safe shutdown.",
+      "Verify ODrive communication loss produces zero command.",
+      "Measure LiDAR rate, beam count, frame and stale detection.",
+      "Verify ESP32 reconnect and malformed-data rejection.",
+      "Measure camera resolution and frame rate.",
+      "Record Raspberry Pi thermal, memory, disk and time-sync health."
+    ],
+    "odometry": [
+      "Five one-meter straight tests with recorded encoder turns and reported distance.",
+      "Three or more clockwise 360-degree rotation tests.",
+      "Three or more counterclockwise 360-degree rotation tests.",
+      "Square route in both directions.",
+      "Store corrected wheel diameter and effective separation in one file."
+    ],
+    "tf_and_geometry": [
+      "Define and mark the physical base_link origin.",
+      "Measure LiDAR X, Y, Z and yaw.",
+      "Confirm exactly one publisher for each transform.",
+      "Verify scan points align with a flat physical wall.",
+      "Verify forward driving moves base_link along positive X.",
+      "Verify positive yaw is counterclockwise."
+    ],
+    "mapping_localization_navigation": [
+      "Produce repeatable maps with straight, thin and consistent walls.",
+      "Verify loop closure and physical map scale.",
+      "Verify saved-map reload.",
+      "Verify AMCL scan-to-wall alignment and covariance.",
+      "Run at least ten low-speed navigation goals.",
+      "Verify cancellation, obstacle handling and every critical sensor-loss stop."
+    ]
+  },
+  "unresolved_information_required_from_owner": [
+    "Photographs and labels of all hardware",
+    "Exact ODrive serial number and current firmware readout",
+    "Exact YDLidar model label and serial/by-id path",
+    "Exact ESP32 model",
+    "Exact compass model",
+    "Exact camera model and supported modes",
+    "Battery chemistry, cell configuration, capacity and BMS",
+    "Charger and DC/DC converter specifications",
+    "Fuse ratings, wire sizes and connector ratings",
+    "Complete motor phase and Hall wire color/pin map",
+    "Physical emergency-stop wiring",
+    "Robot length, width, height, weight and center of mass",
+    "Wheel contact center measurements",
+    "LiDAR mounting measurements",
+    "Caster type, location and load distribution"
+  ],
+  "rebuild_completion_rule": {
+    "allowed_claim": "Controlled prototype operation only after all relevant physical tests pass.",
+    "prohibited_claim": "Industrial, commercial, certified or production-ready operation without physical safety hardware, electrical documentation, risk assessment and formal validation."
+  }
+}
