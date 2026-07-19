@@ -102,6 +102,8 @@ class OdriveBaseNode(Node):
         self.declare_parameter('max_angular_radps', 0.4)
         self.declare_parameter('max_wheel_turns_per_sec', 0.6)
         self.declare_parameter('max_encoder_delta_turns', 2.0)
+        # Hoverboard motors often need ~0.28–0.35 turns/s before they overcome stiction.
+        self.declare_parameter('min_drive_turns_per_sec', 0.30)
         self.declare_parameter('enable_motion', False)
         self.declare_parameter('publish_tf', True)
 
@@ -119,6 +121,7 @@ class OdriveBaseNode(Node):
         self._max_linear = float(self.get_parameter('max_linear_mps').value)
         self._max_angular = float(self.get_parameter('max_angular_radps').value)
         self._max_wheel_tps = float(self.get_parameter('max_wheel_turns_per_sec').value)
+        self._min_drive_tps = float(self.get_parameter('min_drive_turns_per_sec').value)
         self._max_delta = float(self.get_parameter('max_encoder_delta_turns').value)
         self._publish_tf = bool(self.get_parameter('publish_tf').value)
         self._odom_frame = str(self.get_parameter('odom_frame').value)
@@ -172,10 +175,18 @@ class OdriveBaseNode(Node):
             )
 
     def _force_stop(self, reason: str) -> None:
+        """Zero motors via soft /api/drive; fall back to /api/stop if needed."""
         try:
-            self._client.post_json('/api/stop', {})
-            self.get_logger().info(reason)
+            self._client.post_json(
+                '/api/drive',
+                {'linear': 0.0, 'angular': 0.0, 'speed': 0.0},
+            )
+            self.get_logger().info(reason, throttle_duration_sec=2.0)
         except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+            try:
+                self._client.post_json('/api/stop', {})
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+                pass
             self.get_logger().error(f'failed to stop motors: {exc}')
 
     def _on_cmd_vel(self, msg: Twist) -> None:
@@ -216,14 +227,26 @@ class OdriveBaseNode(Node):
         left_tps = max(-self._max_wheel_tps, min(self._max_wheel_tps, left_tps))
         right_tps = max(-self._max_wheel_tps, min(self._max_wheel_tps, right_tps))
         linear, angular, speed = forward_tps_to_drive_api(left_tps, right_tps)
+        # Small joystick deflections map to tiny turn rates that can't overcome
+        # hoverboard stiction — boost to a usable minimum while holding the mix.
+        if (
+            (abs(self._cmd_linear) > 0.01 or abs(self._cmd_angular) > 0.01)
+            and speed < self._min_drive_tps
+        ):
+            speed = min(self._max_wheel_tps, self._min_drive_tps)
         try:
-            self._client.post_json(
+            result = self._client.post_json(
                 '/api/drive',
                 {'linear': linear, 'angular': angular, 'speed': speed},
             )
+            msg = str(result.get('message') or '')
+            if msg.startswith('Safety:') or 'blocked' in msg.lower():
+                self.get_logger().warning(msg, throttle_duration_sec=1.0)
         except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
-            self.get_logger().error(f'drive command failed: {exc}')
-            self._force_stop('drive command failure')
+            self.get_logger().error(
+                f'drive command failed: {exc}',
+                throttle_duration_sec=1.0,
+            )
 
     def _warn_encoders(self, detail: str) -> None:
         """Throttle encoder-loss warnings so a dead ODrive cannot flood the journal."""

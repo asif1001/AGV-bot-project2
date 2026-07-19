@@ -396,8 +396,8 @@
         <div class="speed-controls" title="Teleop speed (max 20% of full robot speed)">
           <button type="button" id="speedDown" aria-label="Decrease speed">−</button>
           <div class="speed-readout">
-            <b id="speedPercent">70%</b>
-            <span id="speedMps">0.14 m/s</span>
+            <b id="speedPercent">100%</b>
+            <span id="speedMps">0.20 m/s</span>
           </div>
           <button type="button" id="speedUp" aria-label="Increase speed">+</button>
         </div>
@@ -610,11 +610,13 @@
     const keepoutButtons = document.querySelector('#keepoutButtons');
     const maxLinearCap = 0.20;  // hard UI fallback; server enforces 20% of full speed
     const maxAngularCap = 0.40;
-    let maxLinear = 0.14;
-    let maxAngular = 0.28;
-    let speedPercent = 70;
+    let maxLinear = 0.20;
+    let maxAngular = 0.40;
+    let speedPercent = 100;
     const state = { linear: 0, angular: 0, active: false, pointer: null };
     let driveLocked = false;
+    let driveBusy = false;
+    let lastDriveHint = '';
     const keys = new Set();
     const speedPercentText = document.querySelector('#speedPercent');
     const speedMpsText = document.querySelector('#speedMps');
@@ -728,14 +730,30 @@
     }
     async function sendCommand() {
       if (driveLocked && state.active) return;
+      if (driveBusy) return;
+      driveBusy = true;
       try {
-        await fetch('/api/cmd_vel', {
+        const response = await fetch('/api/cmd_vel', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(state),
+          body: JSON.stringify({
+            linear: state.linear,
+            angular: state.angular,
+            active: state.active
+          }),
           keepalive: true
         });
-      } catch (_) {}
+        if (!response.ok) {
+          const value = await response.json().catch(() => ({}));
+          lastDriveHint = value.error || `Drive rejected (${response.status})`;
+          cameraCaption.textContent = lastDriveHint;
+        }
+      } catch (_) {
+        lastDriveHint = 'Drive command failed — check Wi-Fi / controller';
+        cameraCaption.textContent = lastDriveHint;
+      } finally {
+        driveBusy = false;
+      }
     }
     async function emergencyStop() {
       release();
@@ -892,9 +910,22 @@
         setPill(hudLidar, value.lidar_connected ? 'CONNECTED' : 'NO DATA',
           value.lidar_connected ? 't-ok' : 't-bad');
         const minCm = value.safety_min_cm;
+        const safetyMsg = value.safety_message || '';
         setPill(hudSafety,
-          minCm != null ? `nearest ${Math.round(minCm)} cm` : '--',
+          value.safety_blocked
+            ? (safetyMsg.replace(/^Safety:\s*/i, '').slice(0, 28) || 'BLOCKED')
+            : (minCm != null ? `nearest ${Math.round(minCm)} cm` : '--'),
           value.safety_blocked ? 't-bad' : (minCm != null && minCm < 40 ? 't-warn' : 't-ok'));
+        if (state.active && value.safety_blocked) {
+          cameraCaption.textContent = safetyMsg || 'Safety blocked this direction';
+        } else if (state.active && !value.odrive_connected) {
+          cameraCaption.textContent = 'ODrive offline — motors will not move';
+        } else if (state.active && value.estop) {
+          cameraCaption.textContent = 'E-STOP active — clear estop to drive';
+        } else if (state.active && !driveLocked) {
+          cameraCaption.textContent =
+            `Driving · ${speedPercent}% (${maxLinear.toFixed(2)} m/s) · release = stop`;
+        }
         hudWifi.textContent = value.wifi_ssid && value.wifi_ssid !== '--'
           ? value.wifi_ssid : 'connected';
         const batt = value.battery_percent;

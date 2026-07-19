@@ -200,7 +200,7 @@ class MappingWebServer(Node):
         self._robot_full_linear = full_linear
         self._robot_full_angular = full_angular
         # Operator speed setting as a fraction of the 20% teleop cap (25–100%).
-        self._speed_percent = 70
+        self._speed_percent = 100
         self._max_linear = self._teleop_cap_linear * (self._speed_percent / 100.0)
         self._max_angular = self._teleop_cap_angular * (self._speed_percent / 100.0)
         self._timeout = float(
@@ -1186,6 +1186,8 @@ class MappingWebServer(Node):
             'compass_ok': bool(compass.get('usable')),
             'safety_min_cm': (safety.get('sectors_cm') or {}).get('min_all'),
             'safety_blocked': bool(safety.get('blocked')),
+            'safety_message': safety.get('message') or data.get('message') or '',
+            'drive_message': data.get('message') or '',
         }
 
     def nav_status(self) -> dict[str, Any]:
