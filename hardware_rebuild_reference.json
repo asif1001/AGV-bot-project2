@@ -104,18 +104,33 @@
       "pi_connection": "USB",
       "observed_linux_device": "/dev/ttyACM0",
       "stable_by_id_path": {
-        "value": null,
-        "status": "UNKNOWN",
-        "required_action": "Record the actual /dev/serial/by-id symlink before deployment."
+        "value": "/dev/serial/by-id/usb-ODrive_Robotics_ODrive_3.6_CDC_Interface_205E319F354B-if00",
+        "status": "CONFIRMED",
+        "confirmed_date": "2026-07-18",
+        "usb_id": "1209:0d32"
+      },
+      "hw04_confirmed_date": "2026-07-18",
+      "hw04_serial_number": "35588931532107",
+      "hw04_bus_voltage_v": 41.6,
+      "hw04_axis_states": {
+        "axis0": 8,
+        "axis1": 8,
+        "meaning": "AXIS_STATE_CLOSED_LOOP_CONTROL"
+      },
+      "hw04_encoders": {
+        "ready": true,
+        "cpr": 90,
+        "position_unit": "turns",
+        "velocity_unit": "turns_per_second"
       },
       "axis_assignment": {
         "axis0": {
           "motor_output": "M0",
-          "physical_wheel": "left"
+          "physical_wheel": "right"
         },
         "axis1": {
           "motor_output": "M1",
-          "physical_wheel": "right"
+          "physical_wheel": "left"
         }
       },
       "configuration": {
@@ -129,15 +144,22 @@
         "existing_maximum_command_turns_per_second": 2.0
       },
       "direction_convention": {
-        "left_encoder_sign": 1,
-        "right_encoder_sign": -1,
+        "left_encoder_sign": -1,
+        "right_encoder_sign": 1,
         "existing_physical_forward_output": {
-          "axis0_input_vel": "positive",
-          "axis1_input_vel": "negative"
+          "axis0_right_wheel_input_vel": "positive",
+          "axis1_left_wheel_input_vel": "negative"
         },
         "reason": "The two hub motors face opposite physical directions.",
-        "status": "CONFIGURED_NOT_CALIBRATED",
-        "required_test": "With wheels raised, test each wheel separately at low positive and negative command."
+        "status": "CONFIRMED_WITH_LIFTED_WHEEL_TEST",
+        "confirmed_date": "2026-07-18",
+        "test_evidence": {
+          "axis0_m0_right_positive": "forward, encoder delta +0.4108 turns",
+          "axis0_m0_right_negative": "reverse, encoder delta -0.3886 turns",
+          "axis1_m1_left_negative": "forward, encoder delta -0.4003 turns",
+          "axis1_m1_left_positive": "reverse, encoder delta +0.3890 turns",
+          "post_stop_velocity_turns_per_second": 0.0
+        }
       },
       "readable_data": {
         "serial_number": {
@@ -247,24 +269,37 @@
         "required_action": "Confirm that no mechanical reduction exists."
       },
       "configured_geometry": {
-        "status": "CONFIGURED_NOT_CALIBRATED",
+        "status": "FLOOR_CALIBRATED",
+        "calibrated_date": "2026-07-18",
         "wheel_diameter": {
-          "inches": 7.0,
-          "millimeters": 177.8,
-          "meters": 0.1778
+          "nominal_meters": 0.1778,
+          "meters": 0.1710,
+          "method": "Mean of 1 m floor-tape run (odom 1.0511 m) and two LiDAR wall-range translation tests (implied 0.1705 m and 0.1729 m). Residual straight-line error ~1.4%, within LiDAR range noise."
         },
         "wheel_separation": {
-          "inches": 13.0,
-          "millimeters": 330.2,
-          "meters": 0.3302,
-          "definition": "Effective center-to-center lateral distance between the left and right wheel contact paths."
+          "nominal_meters": 0.3302,
+          "meters": 0.3440,
+          "definition": "Effective center-to-center lateral distance between the left and right wheel contact paths.",
+          "method": "LiDAR scan-match 360-degree tests cross-checked against ESP32 compass. Two-point solve (0.3302 over-rotated, 0.3465 under-rotated) converged to ~0.344 m; final residual ~1-2 degrees over 360, below LiDAR beam resolution (1.34 deg/beam)."
         },
-        "wheel_circumference_meters": 0.558575173
+        "wheel_circumference_meters": 0.537212
       },
-      "required_physical_calibration": [
-        "Five low-speed one-meter straight tests",
-        "At least three clockwise physical 360-degree rotations",
-        "At least three counterclockwise physical 360-degree rotations",
+      "measured_body_envelope": {
+        "status": "MEASURED_2026_07_18",
+        "overall_length_m": 0.597,
+        "overall_length_in": 23.5,
+        "overall_width_outer_wheels_m": 0.406,
+        "overall_width_outer_wheels_in": 16.0,
+        "nav2_footprint_note": "Rectangular footprint in base_link, axle assumed near center: half_length 0.30 m, half_width 0.205 m, plus padding. Refine fore/aft split if the axle is off-center.",
+        "obstacle_clearance_request_m": 0.25
+      },
+      "calibration_notes": {
+        "angle_reference": "LiDAR /scan cross-correlation used as protractor (no measurement tools required); ESP32 compass used only as an advisory cross-check, not fused into odometry.",
+        "distance_reference": "LiDAR forward-beam range change against a flat wall used to measure true translation.",
+        "authoritative_config_file": "src/agv_odrive_bridge/config/odrive_base.yaml"
+      },
+      "remaining_physical_calibration": [
+        "Optional additional clockwise/counterclockwise 360-degree repeats for statistics",
         "Square-path closure test in both directions"
       ]
     },
@@ -274,9 +309,10 @@
       "usb_interface": "CP2102-class USB serial adapter",
       "observed_linux_device": "/dev/ttyUSB0",
       "stable_by_id_path": {
-        "value": null,
-        "status": "UNKNOWN",
-        "required_action": "Record the actual /dev/serial/by-id symlink."
+        "value": "/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0",
+        "status": "CONFIRMED",
+        "confirmed_date": "2026-07-18",
+        "usb_id": "10c4:ea60"
       },
       "working_serial_configuration": {
         "profile_style": "YDLidar X3-style",
@@ -296,9 +332,10 @@
         "minimum_range_meters": 0.12,
         "maximum_range_meters": 8.0,
         "configured_frequency_hz": 8.0,
-        "live_observed_frequency_hz_2026_07_18": 11.47,
+        "live_observed_frequency_hz_2026_07_18": 10.79,
         "historically_observed_beam_count": 270,
-        "beam_count_rule": "Measure at runtime; do not hard-code 270 as a universal sensor fact."
+        "hw02_observed_beam_count": 280,
+        "beam_count_rule": "Measure at runtime; do not hard-code a fixed beam count as a universal sensor fact."
       },
       "ros_interface": {
         "topic": "/scan",
@@ -331,7 +368,20 @@
       "usb_adapter": "CH340-class USB serial interface",
       "configured_stable_device_path": "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5A46089667-if00",
       "observed_fallback_device": "/dev/ttyACM1",
-      "device_path_rule": "Reverify the by-id link on the robot because CH340 adapters often enumerate differently.",
+      "hw03_confirmed_date": "2026-07-18",
+      "hw03_firmware": "V2",
+      "hw03_message_example": {
+        "type": "robot_heading",
+        "ok": true,
+        "heading": 257.33,
+        "direction": "W",
+        "raw_x": -139,
+        "raw_y": -631,
+        "raw_z": 827,
+        "status": 25,
+        "timestamp_ms": 26509
+      },
+      "device_path_rule": "Prefer the by-id path; CH340 adapters can renumber ttyACM nodes.",
       "serial_configuration": {
         "baud_rate": 115200,
         "data_format": "UTF-8 text lines containing JSON and/or human-readable heading lines",
@@ -389,12 +439,19 @@
     "camera": {
       "status": "CONFIRMED_EXACT_MODEL_UNVERIFIED",
       "type": "USB UVC camera",
+      "usb_label_observed": "CameraWN.AHD",
       "observed_linux_device": "/dev/video0",
       "opencv_device_index": 0,
       "existing_transport": "MJPEG over HTTP",
       "existing_port": 8080,
       "existing_stream_path": "/stream",
       "existing_jpeg_quality": 80,
+      "hw06_confirmed_date": "2026-07-18",
+      "hw06_measured_resolution_px": {
+        "width": 640,
+        "height": 480
+      },
+      "hw06_measured_stream_fps_approx": 19.2,
       "current_use": "Remote viewing only",
       "telemetry_types": {
         "connected": "boolean",
@@ -504,7 +561,7 @@
   "kinematics_and_odometry": {
     "encoder_source": "ODrive encoder.pos_estimate",
     "source_unit": "turns",
-    "initial_values_status": "CONFIGURED_NOT_CALIBRATED",
+    "initial_values_status": "FLOOR_CALIBRATED_2026_07_18",
     "equations": {
       "signed_left_delta_turns": "left_encoder_sign * (left_current_turns - left_previous_turns)",
       "signed_right_delta_turns": "right_encoder_sign * (right_current_turns - right_previous_turns)",

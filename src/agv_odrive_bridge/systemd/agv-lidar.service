@@ -1,0 +1,19 @@
+[Unit]
+Description=AGV YDLidar ROS 2 driver (/scan, TF supplied by robot description)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rpi4
+WorkingDirectory=/home/rpi4/rpi4_ws
+Environment=ROS_DOMAIN_ID=30
+Environment=ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
+ExecStart=/bin/bash -lc "source /opt/ros/jazzy/setup.bash && source /home/rpi4/rpi4_ws/install/setup.bash && exec ros2 run ydlidar_ros2_driver ydlidar_ros2_driver_node --ros-args --params-file /home/rpi4/rpi4_ws/install/agv_odrive_bridge/share/agv_odrive_bridge/config/ydlidar_x3.yaml"
+Restart=always
+RestartSec=5
+TimeoutStopSec=8
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

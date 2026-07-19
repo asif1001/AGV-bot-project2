@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<robot name="agv" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!--
+    Floor-calibrated geometry:
+      wheel radius: 0.0855 m
+      effective wheel separation: 0.3440 m
+
+    The LiDAR center is measured 12 inches (0.3048 m) forward of the drive-wheel
+    center line. Lateral/vertical offsets and chassis envelope still need precise
+    measurement; do not derive a Nav2 collision footprint from this URDF yet.
+  -->
+  <xacro:arg name="wheel_radius" default="0.0855"/>
+  <xacro:arg name="laser_x" default="0.3048"/>
+  <xacro:arg name="laser_y" default="0.0"/>
+  <xacro:arg name="laser_z" default="0.02"/>
+  <xacro:arg name="laser_yaw" default="0.0"/>
+
+  <link name="base_footprint"/>
+  <link name="base_link"/>
+  <link name="laser_frame"/>
+
+  <joint name="base_footprint_to_base_link" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 $(arg wheel_radius)" rpy="0 0 0"/>
+  </joint>
+
+  <joint name="base_link_to_laser_frame" type="fixed">
+    <parent link="base_link"/>
+    <child link="laser_frame"/>
+    <origin
+      xyz="$(arg laser_x) $(arg laser_y) $(arg laser_z)"
+      rpy="0 0 $(arg laser_yaw)"
+    />
+  </joint>
+</robot>

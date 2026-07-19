@@ -1,0 +1,32 @@
+agv_odrive_base:
+  ros__parameters:
+    # Existing Pi dashboard owns the ODrive USB device.
+    dashboard_url: http://127.0.0.1:8081
+    # Dashboard can be busy when camera/SLAM are up; keep this conservative.
+    http_timeout_s: 1.0
+
+    # Measured geometry, floor-calibrated 2026-07-18.
+    # wheel_diameter: mean of 3 measurements (1 m tape 0.1692, LiDAR wall
+    #   0.1705 & 0.1729). Residual ~1.4% is within LiDAR range noise.
+    # wheel_separation: LiDAR+compass 360 tests two-point solve => ~0.344 m.
+    wheel_diameter_m: 0.1710
+    wheel_separation_m: 0.3440
+
+    # linorobot2-compatible frames/topics
+    odom_frame: odom
+    base_frame: base_footprint
+    odom_topic: /odom
+    cmd_vel_topic: /cmd_vel
+    publish_tf: true
+
+    rate_hz: 30.0
+    cmd_timeout_s: 0.5
+
+    # Conservative limits until floor calibration passes.
+    max_linear_mps: 0.15
+    max_angular_radps: 0.40
+    max_wheel_turns_per_sec: 0.60
+    max_encoder_delta_turns: 2.0
+
+    # Keep false until a deliberate lifted-wheel cmd_vel test is requested.
+    enable_motion: false

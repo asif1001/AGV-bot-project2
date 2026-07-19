@@ -1,0 +1,22 @@
+[Unit]
+Description=AGV full mapping stack (base+motion, description, SLAM, web control UI)
+After=network-online.target pi-sensor-dashboard.service agv-lidar.service agv-camera.service
+Wants=network-online.target agv-camera.service
+Requires=pi-sensor-dashboard.service agv-lidar.service
+Conflicts=agv-odom.service agv-odrive-bridge.service agv-slam.service
+
+[Service]
+Type=simple
+User=rpi4
+WorkingDirectory=/home/rpi4/rpi4_ws
+Environment=ROS_DOMAIN_ID=30
+Environment=ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/bin/bash -lc "source /opt/ros/jazzy/setup.bash && source /home/rpi4/rpi4_ws/install/setup.bash && exec ros2 launch agv_odrive_bridge agv_autostart.launch.py"
+ExecStop=/usr/bin/curl --silent --max-time 2 --request POST --header Content-Type:application/json --data {} http://127.0.0.1:8081/api/stop
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=12
+
+[Install]
+WantedBy=multi-user.target
