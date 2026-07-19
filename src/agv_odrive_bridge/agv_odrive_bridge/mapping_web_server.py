@@ -79,6 +79,22 @@ def validate_map_name(name: str) -> str:
     return cleaned
 
 
+def atomic_write(path: Path, data: bytes) -> None:
+    """Replace one file atomically after flushing its temporary contents."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(
+        f'.{path.name}.tmp-{os.getpid()}-{time.time_ns()}'
+    )
+    try:
+        with temporary.open('wb') as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def parse_map_yaml(path: Path) -> dict[str, Any]:
     """Parse the small subset of map YAML written by map_saver."""
     values: dict[str, Any] = {}
@@ -140,8 +156,12 @@ class MappingWebServer(Node):
     def __init__(self) -> None:
         super().__init__('mapping_web_server')
         self.declare_parameter('http_port', 8090)
-        self.declare_parameter('max_linear_mps', 0.10)
-        self.declare_parameter('max_angular_rps', 0.12)
+        # Full robot capability used only to derive the 20% teleop ceiling.
+        self.declare_parameter('robot_full_linear_mps', 1.0)
+        self.declare_parameter('robot_full_angular_rps', 2.0)
+        self.declare_parameter('teleop_speed_fraction', 0.20)
+        self.declare_parameter('max_linear_mps', 0.20)
+        self.declare_parameter('max_angular_rps', 0.40)
         self.declare_parameter('command_timeout_s', 0.35)
         self.declare_parameter(
             'dashboard_stop_url',
@@ -151,15 +171,38 @@ class MappingWebServer(Node):
             'camera_stream_url',
             'http://127.0.0.1:8080/stream',
         )
+        self.declare_parameter(
+            'dashboard_status_url',
+            'http://127.0.0.1:8081/api/status',
+        )
         self.declare_parameter('map_max_side_px', 640)
         self.declare_parameter('map_save_directory', '/home/rpi4/rpi4_ws/maps')
 
-        self._max_linear = float(
-            self.get_parameter('max_linear_mps').value
+        full_linear = max(
+            0.1, float(self.get_parameter('robot_full_linear_mps').value)
         )
-        self._max_angular = float(
-            self.get_parameter('max_angular_rps').value
+        full_angular = max(
+            0.1, float(self.get_parameter('robot_full_angular_rps').value)
         )
+        fraction = max(
+            0.05,
+            min(0.20, float(self.get_parameter('teleop_speed_fraction').value)),
+        )
+        # Hard ceiling: never more than 20% of full robot speed.
+        self._teleop_cap_linear = min(
+            full_linear * fraction,
+            float(self.get_parameter('max_linear_mps').value),
+        )
+        self._teleop_cap_angular = min(
+            full_angular * fraction,
+            float(self.get_parameter('max_angular_rps').value),
+        )
+        self._robot_full_linear = full_linear
+        self._robot_full_angular = full_angular
+        # Operator speed setting as a fraction of the 20% teleop cap (25–100%).
+        self._speed_percent = 70
+        self._max_linear = self._teleop_cap_linear * (self._speed_percent / 100.0)
+        self._max_angular = self._teleop_cap_angular * (self._speed_percent / 100.0)
         self._timeout = float(
             self.get_parameter('command_timeout_s').value
         )
@@ -168,6 +211,9 @@ class MappingWebServer(Node):
         )
         self._camera_stream_url = str(
             self.get_parameter('camera_stream_url').value
+        )
+        self._dashboard_status_url = str(
+            self.get_parameter('dashboard_status_url').value
         )
         self._map_max_side = int(
             self.get_parameter('map_max_side_px').value
@@ -211,8 +257,15 @@ class MappingWebServer(Node):
         self._nav_action = ActionClient(
             self, NavigateThroughPoses, 'navigate_through_poses'
         )
+        self._cmd_vel_nav_pub = self.create_publisher(Twist, '/cmd_vel_nav', 10)
+        self._collision_test_lock = Lock()
+        self._collision_test_samples: list[float] = []
+        self.create_subscription(
+            Twist, '/cmd_vel', self._on_cmd_vel_sample, 10
+        )
         self._nav_lock = Lock()
         self._nav_proc: subprocess.Popen | None = None
+        self._nav_log_handle = None
         self._nav_map: str | None = None
         self._nav_goal_handle = None
         self._nav_state: dict[str, Any] = {
@@ -241,8 +294,10 @@ class MappingWebServer(Node):
         self.create_timer(1.0, self._refresh_map_png)
         self.get_logger().info(
             f'Mapping controller ready on port {port}; '
-            f'limits={self._max_linear:.2f} m/s, '
-            f'{self._max_angular:.2f} rad/s'
+            f'teleop_cap={self._teleop_cap_linear:.2f} m/s '
+            f'(20% of {self._robot_full_linear:.2f}), '
+            f'speed={self._speed_percent}% → '
+            f'{self._max_linear:.2f} m/s / {self._max_angular:.2f} rad/s'
         )
 
     def _on_map(self, message: OccupancyGrid) -> None:
@@ -420,13 +475,24 @@ class MappingWebServer(Node):
                     )
                     with node._map_lock:
                         map_meta = dict(node._map_meta)
+                    with node._nav_lock:
+                        nav_proc = node._nav_proc
+                        navigation_running = (
+                            nav_proc is not None
+                            and nav_proc.poll() is None
+                        )
                     self._json(
                         200,
                         {
                             'active': node._active,
+                            'navigation_running': navigation_running,
                             'command_age_s': age,
                             'max_linear_mps': node._max_linear,
                             'max_angular_rps': node._max_angular,
+                            'teleop_cap_linear_mps': node._teleop_cap_linear,
+                            'teleop_cap_angular_rps': node._teleop_cap_angular,
+                            'robot_full_linear_mps': node._robot_full_linear,
+                            'speed_percent': node._speed_percent,
                             'cmd_vel_subscribers':
                                 node._publisher.get_subscription_count(),
                             'map': map_meta,
@@ -488,8 +554,30 @@ class MappingWebServer(Node):
                 if path == '/api/nav/status':
                     self._json(200, node.nav_status())
                     return
+                if path == '/api/hud':
+                    self._json(200, node.hud_status())
+                    return
                 if path in ('/camera', '/camera/stream'):
-                    self._proxy_camera()
+                    self._proxy_camera_stream()
+                    return
+                if path in ('/camera/snapshot', '/camera/frame.jpg'):
+                    self._proxy_camera_snapshot()
+                    return
+                self._json(404, {'error': 'not found'})
+
+            def do_DELETE(self) -> None:  # noqa: N802
+                path = self.path.split('?', 1)[0]
+                if path.startswith('/api/maps/'):
+                    name = path[len('/api/maps/'):]
+                    try:
+                        result = node.delete_saved_map(name)
+                    except ValueError as exc:
+                        self._json(409, {'error': str(exc)})
+                        return
+                    except (FileNotFoundError, OSError) as exc:
+                        self._json(404, {'error': str(exc)})
+                        return
+                    self._json(200, result)
                     return
                 self._json(404, {'error': 'not found'})
 
@@ -503,10 +591,28 @@ class MappingWebServer(Node):
                             body.get('angular', 0.0),
                             body.get('active', False),
                         )
-                    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                    except ValueError as exc:
+                        # 409 when Drive teleop is blocked by a running nav stack.
+                        status = (
+                            409
+                            if 'navigation is running' in str(exc).lower()
+                            else 400
+                        )
+                        self._json(status, {'error': str(exc)})
+                        return
+                    except (TypeError, json.JSONDecodeError) as exc:
                         self._json(400, {'error': str(exc)})
                         return
                     self._json(200, {'ok': True})
+                    return
+                if path == '/api/speed':
+                    try:
+                        body = self._read_json()
+                        result = node.set_speed_percent(body.get('percent'))
+                    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                        self._json(400, {'error': str(exc)})
+                        return
+                    self._json(200, result)
                     return
                 if path == '/api/stop':
                     node.stop(hard=True)
@@ -557,7 +663,7 @@ class MappingWebServer(Node):
                     except (ValueError, TypeError, json.JSONDecodeError) as exc:
                         self._json(400, {'error': str(exc)})
                         return
-                    except (FileNotFoundError, OSError) as exc:
+                    except (FileNotFoundError, OSError, TimeoutError, RuntimeError) as exc:
                         self._json(500, {'error': str(exc)})
                         return
                     self._json(200, result)
@@ -568,6 +674,7 @@ class MappingWebServer(Node):
                 if path == '/api/nav/initial_pose':
                     try:
                         body = self._read_json()
+                        node.require_active_nav_map(body['map'])
                         world = node._pixel_to_world(
                             body['map'],
                             float(body['px']),
@@ -598,13 +705,60 @@ class MappingWebServer(Node):
                 if path == '/api/nav/cancel':
                     self._json(200, node.cancel_mission())
                     return
+                if path == '/api/nav/collision_test':
+                    try:
+                        body = self._read_json()
+                        result = node.run_collision_test(
+                            float(body.get('speed', 0.12)),
+                            float(body.get('duration_s', 8.0)),
+                        )
+                    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                        self._json(400, {'error': str(exc)})
+                        return
+                    self._json(200, result)
+                    return
                 self._json(404, {'error': 'not found'})
 
-            def _proxy_camera(self) -> None:
+            def _proxy_camera_snapshot(self) -> None:
+                """Proxy one JPEG frame (reliable for the Drive HUD)."""
+                base = node._camera_stream_url.rstrip('/')
+                if base.endswith('/stream'):
+                    snap_url = base[: -len('/stream')] + '/snapshot'
+                else:
+                    snap_url = base + '/snapshot'
                 try:
+                    upstream = request.urlopen(snap_url, timeout=3.0)
+                except (error.URLError, TimeoutError, OSError):
+                    # Fall back to reading one multipart chunk from /stream.
+                    try:
+                        self._proxy_camera_stream(single_frame=True)
+                    except Exception as exc:  # noqa: BLE001
+                        self._json(
+                            502,
+                            {'error': 'camera unavailable', 'detail': str(exc)},
+                        )
+                    return
+                try:
+                    body = upstream.read()
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'image/jpeg')
+                    self.send_header('Content-Length', str(len(body)))
+                    self.send_header('Cache-Control', 'no-store, no-cache')
+                    self.send_header('Connection', 'close')
+                    self.end_headers()
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+                finally:
+                    upstream.close()
+
+            def _proxy_camera_stream(self, single_frame: bool = False) -> None:
+                """Proxy the MJPEG stream; optional one-frame mode for fallback."""
+                try:
+                    # Long read timeout — this is a continuous stream.
                     upstream = request.urlopen(
                         node._camera_stream_url,
-                        timeout=4.0,
+                        timeout=30.0,
                     )
                 except (error.URLError, TimeoutError, OSError) as exc:
                     self._json(
@@ -616,6 +770,22 @@ class MappingWebServer(Node):
                     )
                     return
                 try:
+                    if single_frame:
+                        # Skip multipart headers and return the first JPEG payload.
+                        data = upstream.read(256 * 1024)
+                        start = data.find(b'\xff\xd8')
+                        end = data.find(b'\xff\xd9', start + 2)
+                        if start < 0 or end < 0:
+                            self._json(502, {'error': 'no jpeg in stream'})
+                            return
+                        body = data[start:end + 2]
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'image/jpeg')
+                        self.send_header('Content-Length', str(len(body)))
+                        self.send_header('Cache-Control', 'no-store')
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
                     content_type = (
                         upstream.headers.get('Content-Type')
                         or 'multipart/x-mixed-replace; boundary=frame'
@@ -625,13 +795,20 @@ class MappingWebServer(Node):
                     self.send_header('Cache-Control', 'no-store')
                     self.send_header('Connection', 'close')
                     self.end_headers()
+                    # Disable short socket timeouts on the live pipe.
+                    try:
+                        sock = upstream.fp.raw if hasattr(upstream, 'fp') else None
+                        if sock is not None and hasattr(sock, 'settimeout'):
+                            sock.settimeout(None)
+                    except Exception:  # noqa: BLE001
+                        pass
                     while True:
                         chunk = upstream.read(16384)
                         if not chunk:
                             break
                         self.wfile.write(chunk)
                         self.wfile.flush()
-                except (BrokenPipeError, ConnectionResetError):
+                except (BrokenPipeError, ConnectionResetError, TimeoutError):
                     return
                 finally:
                     upstream.close()
@@ -690,6 +867,40 @@ class MappingWebServer(Node):
             maps.append(meta)
         maps.sort(key=lambda item: item.get('mtime', 0), reverse=True)
         return maps
+
+    def delete_saved_map(self, name: str) -> dict[str, Any]:
+        """Delete a saved map and all of its waypoint/keep-out artifacts."""
+        stem = validate_map_name(name)
+        with self._nav_lock:
+            nav_running = (
+                self._nav_proc is not None
+                and self._nav_proc.poll() is None
+            )
+            if nav_running and self._nav_map == stem:
+                raise ValueError(
+                    'stop navigation before deleting its active map'
+                )
+
+        yaml_path, pgm_path, waypoints_path = self._map_paths(stem)
+        if not yaml_path.exists() and not pgm_path.exists():
+            raise FileNotFoundError(f'map "{stem}" not found')
+
+        keepout_pgm, keepout_yaml, keepout_json = self._keepout_paths(stem)
+        removed: list[str] = []
+        for path in (
+            yaml_path,
+            pgm_path,
+            waypoints_path,
+            keepout_pgm,
+            keepout_yaml,
+            keepout_json,
+        ):
+            if path.exists():
+                path.unlink()
+                removed.append(path.name)
+
+        self.get_logger().info(f'Deleted saved map {stem}: {removed}')
+        return {'ok': True, 'name': stem, 'removed': removed}
 
     def saved_map_meta(self, name: str) -> dict[str, Any]:
         """Return metadata for one saved map."""
@@ -790,6 +1001,9 @@ class MappingWebServer(Node):
             label = str(item.get('name') or f'WP {index}').strip()[:40]
             if not label:
                 label = f'WP {index}'
+            role = str(item.get('role') or 'waypoint').strip().lower()
+            if role not in ('waypoint', 'home'):
+                role = 'waypoint'
             cleaned.append(
                 {
                     'id': str(item.get('id') or f'wp{index}'),
@@ -797,16 +1011,28 @@ class MappingWebServer(Node):
                     'x': x,
                     'y': y,
                     'yaw': yaw,
+                    'role': role,
                 }
             )
+        # Keep at most one home pose.
+        home_seen = False
+        for item in cleaned:
+            if item['role'] != 'home':
+                continue
+            if home_seen:
+                item['role'] = 'waypoint'
+                continue
+            home_seen = True
+            if item['name'].startswith('WP '):
+                item['name'] = 'Home'
         payload = {
             'map': validate_map_name(name),
             'updated_at': time.strftime('%Y-%m-%dT%H:%M:%S'),
             'waypoints': cleaned,
         }
-        waypoints_path.write_text(
-            json.dumps(payload, indent=2) + '\n',
-            encoding='utf-8',
+        atomic_write(
+            waypoints_path,
+            (json.dumps(payload, indent=2) + '\n').encode('utf-8'),
         )
         self.get_logger().info(
             f'Saved {len(cleaned)} waypoints for map {name}'
@@ -870,9 +1096,10 @@ class MappingWebServer(Node):
             cleaned.append({'x': x0, 'y': y0, 'w': x1 - x0, 'h': y1 - y0})
 
         mask_pgm, mask_yaml, boxes_path = self._keepout_paths(name)
-        with mask_pgm.open('wb') as handle:
-            handle.write(b'P5\n%d %d\n255\n' % (width, height))
-            handle.write(bytes(mask))
+        atomic_write(
+            mask_pgm,
+            b'P5\n%d %d\n255\n' % (width, height) + bytes(mask),
+        )
         origin = values['origin']
         mask_meta = (
             'image: {image}\n'
@@ -889,18 +1116,20 @@ class MappingWebServer(Node):
             oy=float(origin[1]),
             oyaw=float(origin[2]) if len(origin) > 2 else 0.0,
         )
-        mask_yaml.write_text(mask_meta, encoding='utf-8')
-        boxes_path.write_text(
-            json.dumps(
-                {
-                    'map': validate_map_name(name),
-                    'updated_at': time.strftime('%Y-%m-%dT%H:%M:%S'),
-                    'boxes': cleaned,
-                },
-                indent=2,
-            )
-            + '\n',
-            encoding='utf-8',
+        atomic_write(mask_yaml, mask_meta.encode('utf-8'))
+        atomic_write(
+            boxes_path,
+            (
+                json.dumps(
+                    {
+                        'map': validate_map_name(name),
+                        'updated_at': time.strftime('%Y-%m-%dT%H:%M:%S'),
+                        'boxes': cleaned,
+                    },
+                    indent=2,
+                )
+                + '\n'
+            ).encode('utf-8'),
         )
         self.get_logger().info(
             f'Saved {len(cleaned)} keep-out boxes for map {name}'
@@ -910,6 +1139,11 @@ class MappingWebServer(Node):
             'map': validate_map_name(name),
             'boxes': cleaned,
             'mask': mask_yaml.name,
+            'message': (
+                'keep-out saved; restart navigation (Stop then Start) '
+                'for the mask to load into Nav2'
+            ),
+            'requires_nav_restart': True,
         }
 
     def _pixel_to_world(
@@ -929,6 +1163,31 @@ class MappingWebServer(Node):
         world_y = float(origin[1]) + (height - float(py) - 0.5) * resolution
         return world_x, world_y
 
+    def hud_status(self) -> dict[str, Any]:
+        """Return condensed telemetry for the drive HUD overlay."""
+        try:
+            with request.urlopen(self._dashboard_status_url, timeout=1.5) as r:
+                data = json.loads(r.read().decode('utf-8'))
+        except Exception as exc:
+            return {'ok': False, 'error': str(exc)}
+        compass = data.get('compass') or {}
+        safety = data.get('safety') or {}
+        return {
+            'ok': True,
+            'odrive_connected': bool(data.get('connected')),
+            'battery_percent': data.get('battery_percent'),
+            'bus_voltage': data.get('bus_voltage'),
+            'estop': bool(data.get('estop')),
+            'lidar_connected': (data.get('lidar_point_count') or 0) > 0,
+            'lidar_age_s': data.get('lidar_age_sec'),
+            'wifi_ssid': data.get('wifi_ssid'),
+            'compass_heading': compass.get('heading'),
+            'compass_direction': compass.get('direction'),
+            'compass_ok': bool(compass.get('usable')),
+            'safety_min_cm': (safety.get('sectors_cm') or {}).get('min_all'),
+            'safety_blocked': bool(safety.get('blocked')),
+        }
+
     def nav_status(self) -> dict[str, Any]:
         """Return the current navigation stack and mission state."""
         with self._nav_lock:
@@ -940,6 +1199,24 @@ class MappingWebServer(Node):
         state['action_server_ready'] = self._nav_action.server_is_ready()
         state['robot'] = self._robot_world_pose()
         return state
+
+    def require_active_nav_map(self, name: str) -> str:
+        """Reject pose or mission data not bound to the running Nav2 map."""
+        requested = validate_map_name(name)
+        with self._nav_lock:
+            proc = self._nav_proc
+            running = proc is not None and proc.poll() is None
+            active = self._nav_map
+        if not running:
+            raise ValueError(
+                'navigation stack is not running — start it for this map first'
+            )
+        if active != requested:
+            raise ValueError(
+                f'request map "{requested}" does not match active navigation '
+                f'map "{active}" — stop navigation before switching maps'
+            )
+        return requested
 
     def _robot_world_pose(self) -> dict[str, float] | None:
         """Return the robot pose in the map frame, if TF is available."""
@@ -960,6 +1237,27 @@ class MappingWebServer(Node):
             'yaw': yaw,
         }
 
+    def _kill_nav_orphans(self) -> None:
+        """Stop any leftover navigation launch processes and Nav2 nodes."""
+        # Patterns match installed binaries under /opt/ros/*/lib/<pkg>/<exe>.
+        patterns = [
+            'agv_navigation.launch',
+            'nav2_amcl/amcl',
+            'nav2_controller/controller_server',
+            'nav2_planner/planner_server',
+            'nav2_bt_navigator/bt_navigator',
+            'nav2_behaviors/behavior_server',
+            'nav2_waypoint_follower/waypoint_follower',
+            'nav2_collision_monitor/collision_monitor',
+            'nav2_map_server/map_server',
+            'lifecycle_manager_navigation',
+            'lifecycle_manager_safety',
+            'costmap_filter_info_server',
+            'filter_mask_server',
+        ]
+        for pattern in patterns:
+            subprocess.run(['pkill', '-f', pattern], check=False)
+
     def start_nav_stack(self, name: str) -> dict[str, Any]:
         """Launch AMCL + Nav2 on a saved map, stopping SLAM first."""
         yaml_path, pgm_path, _ = self._map_paths(name)
@@ -978,6 +1276,9 @@ class MappingWebServer(Node):
                 ['pkill', '-f', 'lifecycle_manager_slam'],
                 check=False,
             )
+            # Clear any orphaned Nav2 processes from a previous failed start.
+            self._kill_nav_orphans()
+            time.sleep(2.0)
             args = [
                 'ros2', 'launch', 'agv_odrive_bridge',
                 'agv_navigation.launch.py',
@@ -985,12 +1286,15 @@ class MappingWebServer(Node):
             ]
             if mask_yaml.exists():
                 args.append(f'keepout_mask:={mask_yaml}')
+            log_path = Path('/tmp/agv_nav.log')
+            log_handle = log_path.open('w', encoding='utf-8')
             self._nav_proc = subprocess.Popen(  # noqa: S603
                 args,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdout=log_handle,
+                stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
+            self._nav_log_handle = log_handle
             self._nav_map = validate_map_name(name)
             self._nav_state.update(
                 {
@@ -999,15 +1303,43 @@ class MappingWebServer(Node):
                     'message': 'navigation stack starting',
                 }
             )
-        self.get_logger().info(f'Navigation stack started for map {name}')
-        return {'ok': True, 'map': validate_map_name(name)}
+        self.get_logger().info(
+            f'Navigation stack started for map {name}; log={log_path}'
+        )
+        # Wait for NavigateThroughPoses to come up (BT load can take a while on Pi).
+        ready = False
+        for _ in range(45):
+            if self._nav_proc is not None and self._nav_proc.poll() is not None:
+                raise RuntimeError(
+                    'navigation stack exited early — see /tmp/agv_nav.log'
+                )
+            if self._nav_action.wait_for_server(timeout_sec=1.0):
+                ready = True
+                break
+        with self._nav_lock:
+            self._nav_state['message'] = (
+                'navigation stack ready' if ready else 'navigation stack starting'
+            )
+        if not ready:
+            raise TimeoutError(
+                'navigation action server not ready after 45s — see /tmp/agv_nav.log'
+            )
+        return {
+            'ok': True,
+            'map': validate_map_name(name),
+            'log': str(log_path),
+            'action_server_ready': True,
+            'message': 'navigation stack ready — set pose, then run mission',
+        }
 
     def stop_nav_stack(self) -> dict[str, Any]:
         """Cancel any mission and terminate the navigation stack."""
         self.cancel_mission()
         with self._nav_lock:
             proc = self._nav_proc
+            log_handle = getattr(self, '_nav_log_handle', None)
             self._nav_proc = None
+            self._nav_log_handle = None
             self._nav_map = None
             self._nav_state.update(
                 {
@@ -1026,9 +1358,24 @@ class MappingWebServer(Node):
                     os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
                 except (ProcessLookupError, PermissionError):
                     pass
+        self._kill_nav_orphans()
+        if log_handle is not None:
+            try:
+                log_handle.close()
+            except Exception:
+                pass
         self.stop(hard=True)
         self.get_logger().info('Navigation stack stopped')
-        return {'ok': True}
+        # Intentionally do not auto-restart SLAM: overlapping map->odom publishers
+        # are unsafe. Operator restarts mapping-stack when they need to map again.
+        return {
+            'ok': True,
+            'message': (
+                'navigation stopped; SLAM stays off — '
+                'restart agv-mapping-stack to map again'
+            ),
+            'slam_restarted': False,
+        }
 
     def set_initial_pose(self, x: Any, y: Any, yaw: Any) -> dict[str, Any]:
         """Publish an AMCL initial pose estimate in the map frame."""
@@ -1064,9 +1411,18 @@ class MappingWebServer(Node):
         """Send a NavigateThroughPoses goal over an ordered pose list."""
         if not poses:
             raise ValueError('no waypoints supplied')
+        with self._nav_lock:
+            proc = self._nav_proc
+            running = proc is not None and proc.poll() is None
+        if not running:
+            raise ValueError(
+                'navigation stack is not running — press Start first'
+            )
         if not self._nav_action.server_is_ready():
             if not self._nav_action.wait_for_server(timeout_sec=5.0):
-                raise ValueError('navigation action server not available')
+                raise ValueError(
+                    'navigation action server not available — wait for Start to finish'
+                )
         goal = NavigateThroughPoses.Goal()
         stamp = self.get_clock().now().to_msg()
         for x, y, yaw in poses:
@@ -1104,6 +1460,7 @@ class MappingWebServer(Node):
         body: dict[str, Any],
     ) -> list[tuple[float, float, float]]:
         """Resolve a mission request into ordered (x, y, yaw) map poses."""
+        self.require_active_nav_map(name)
         explicit = body.get('waypoints')
         if isinstance(explicit, list) and explicit:
             poses = []
@@ -1127,6 +1484,55 @@ class MappingWebServer(Node):
             (float(wp['x']), float(wp['y']), float(wp.get('yaw', 0.0)))
             for wp in selected
         ]
+
+    def _on_cmd_vel_sample(self, message: Twist) -> None:
+        """Record outbound cmd_vel samples during a collision test."""
+        with self._collision_test_lock:
+            if len(self._collision_test_samples) < 5000:
+                self._collision_test_samples.append(float(message.linear.x))
+
+    def run_collision_test(
+        self,
+        speed: float = 0.12,
+        duration_s: float = 8.0,
+    ) -> dict[str, Any]:
+        """
+        Publish on cmd_vel_nav and record what arrives on cmd_vel.
+
+        Used to verify collision_monitor forwarding and stop-zone behavior
+        while wheels are raised.
+        """
+        speed = max(0.0, min(0.2, float(speed)))
+        duration_s = max(1.0, min(15.0, float(duration_s)))
+        with self._collision_test_lock:
+            self._collision_test_samples = []
+        message = Twist()
+        message.linear.x = speed
+        started = time.monotonic()
+        while time.monotonic() - started < duration_s:
+            self._cmd_vel_nav_pub.publish(message)
+            time.sleep(0.05)
+        self._cmd_vel_nav_pub.publish(Twist())
+        time.sleep(0.3)
+        with self._collision_test_lock:
+            samples = list(self._collision_test_samples)
+        zeros = sum(1 for value in samples if abs(value) < 0.01)
+        nonzero = sum(1 for value in samples if abs(value) >= 0.01)
+        return {
+            'ok': True,
+            'published_speed': speed,
+            'duration_s': duration_s,
+            'samples': len(samples),
+            'nonzero': nonzero,
+            'zeros': zeros,
+            'min_vx': min(samples) if samples else None,
+            'max_vx': max(samples) if samples else None,
+            'forwarding': nonzero > 0,
+            'note': (
+                'nonzero>0 means collision_monitor forwarded motion; '
+                'zeros during an obstacle mean stop-zone is active'
+            ),
+        }
 
     def cancel_mission(self) -> dict[str, Any]:
         """Cancel the active navigation goal and stop the base."""
@@ -1172,8 +1578,13 @@ class MappingWebServer(Node):
 
     def _on_nav_result(self, future: Any) -> None:
         status = future.result().status
-        # 4 == STATUS_SUCCEEDED in action_msgs/GoalStatus.
-        outcome = 'succeeded' if status == 4 else f'ended ({status})'
+        # action_msgs/GoalStatus codes.
+        labels = {
+            4: 'succeeded',
+            5: 'cancelled',
+            6: 'aborted — no path (check keep-out, pose, or obstacles)',
+        }
+        outcome = labels.get(status, f'ended ({status})')
         self._nav_goal_handle = None
         with self._nav_lock:
             self._nav_state.update(
@@ -1203,13 +1614,18 @@ class MappingWebServer(Node):
             yaml = prefix.with_suffix('.yaml')
             if pgm.exists() or yaml.exists():
                 raise ValueError(f'map "{name}" already exists')
+            temporary_prefix = self._map_save_directory / (
+                f'.{name}.tmp-{os.getpid()}-{time.time_ns()}'
+            )
+            temporary_pgm = Path(f'{temporary_prefix}.pgm')
+            temporary_yaml = Path(f'{temporary_prefix}.yaml')
             command = [
                 'ros2',
                 'run',
                 'nav2_map_server',
                 'map_saver_cli',
                 '-f',
-                str(prefix),
+                str(temporary_prefix),
                 '--ros-args',
                 '-p',
                 'save_map_timeout:=10.0',
@@ -1221,11 +1637,33 @@ class MappingWebServer(Node):
                 text=True,
                 timeout=25.0,
             )
-            if completed.returncode != 0 or not pgm.exists() or not yaml.exists():
+            if (
+                completed.returncode != 0
+                or not temporary_pgm.exists()
+                or not temporary_yaml.exists()
+            ):
                 detail = (completed.stderr or completed.stdout).strip()
                 raise subprocess.SubprocessError(
                     f'map save failed: {detail[-500:]}'
                 )
+            metadata = temporary_yaml.read_text(encoding='utf-8')
+            metadata, replacements = re.subn(
+                r'(?m)^image:\s*.*$',
+                f'image: {pgm.name}',
+                metadata,
+                count=1,
+            )
+            if replacements != 1:
+                raise subprocess.SubprocessError(
+                    'map save failed: generated YAML has no image field'
+                )
+            atomic_write(temporary_yaml, metadata.encode('utf-8'))
+            os.replace(temporary_pgm, pgm)
+            try:
+                os.replace(temporary_yaml, yaml)
+            except Exception:
+                pgm.unlink(missing_ok=True)
+                raise
             self.get_logger().info(f'Map saved as {prefix}')
             return {
                 'ok': True,
@@ -1241,7 +1679,35 @@ class MappingWebServer(Node):
                 },
             }
         finally:
+            for temporary in (
+                locals().get('temporary_pgm'),
+                locals().get('temporary_yaml'),
+            ):
+                if isinstance(temporary, Path):
+                    temporary.unlink(missing_ok=True)
             self._save_lock.release()
+
+    def set_speed_percent(self, percent: Any) -> dict[str, Any]:
+        """Set teleop speed as a percent of the 20% robot-speed ceiling."""
+        value = int(round(float(percent)))
+        # Keep a usable minimum; never exceed the 20% hard cap.
+        value = max(25, min(100, value))
+        self._speed_percent = value
+        self._max_linear = self._teleop_cap_linear * (value / 100.0)
+        self._max_angular = self._teleop_cap_angular * (value / 100.0)
+        self.get_logger().info(
+            f'Teleop speed {value}% → '
+            f'{self._max_linear:.3f} m/s / {self._max_angular:.3f} rad/s '
+            f'(cap {self._teleop_cap_linear:.3f} m/s)'
+        )
+        return {
+            'ok': True,
+            'speed_percent': self._speed_percent,
+            'max_linear_mps': self._max_linear,
+            'max_angular_rps': self._max_angular,
+            'teleop_cap_linear_mps': self._teleop_cap_linear,
+            'robot_full_linear_mps': self._robot_full_linear,
+        }
 
     def accept_command(
         self,
@@ -1250,6 +1716,20 @@ class MappingWebServer(Node):
         active: Any,
     ) -> None:
         """Validate and publish one browser dead-man command."""
+        with self._nav_lock:
+            nav_running = (
+                self._nav_proc is not None
+                and self._nav_proc.poll() is None
+            )
+        # Drive publishes straight to /cmd_vel and would bypass collision_monitor
+        # while Nav2 is active (Nav2 uses cmd_vel_nav -> collision_monitor).
+        if nav_running:
+            if bool(active):
+                raise ValueError(
+                    'manual Drive commands are disabled while navigation is running'
+                )
+            # Joystick release is a no-op; do not publish zeros over Nav2.
+            return
         linear_value = float(linear)
         angular_value = float(angular)
         if not math.isfinite(linear_value) or not math.isfinite(angular_value):

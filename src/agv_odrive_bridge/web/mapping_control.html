@@ -21,7 +21,7 @@
       margin: 0; min-height: 100vh; background: var(--bg); color: #f8fafc;
       display: grid; place-items: center; padding: 14px;
     }
-    main { width: min(1100px, 100%); display: grid; gap: 14px; }
+    main { width: min(1600px, 100%); display: grid; gap: 14px; }
     header, .panel, .tabs {
       background: var(--panel); border: 1px solid var(--line);
       border-radius: 16px; box-shadow: 0 14px 40px #0006;
@@ -45,6 +45,12 @@
     .tab { display: none; }
     .tab.active { display: grid; gap: 14px; }
     .layout { display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; }
+    .layout.map-heavy {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+      align-items: start;
+    }
+    .layout.map-heavy .control,
+    .layout.map-heavy .side { max-height: calc(100vh - 190px); overflow: auto; }
     .panel { padding: 14px; min-width: 0; }
     .media {
       width: 100%; min-height: 210px; aspect-ratio: 4 / 3; object-fit: contain;
@@ -68,11 +74,124 @@
         radial-gradient(circle, #243247, #121a26 68%);
       box-shadow: inset 0 0 35px #0008;
     }
+    #joystick.locked { opacity: .35; pointer-events: none; }
     #knob {
       position: absolute; left: 50%; top: 50%; width: 34%; aspect-ratio: 1;
       transform: translate(-50%, -50%); border-radius: 50%;
-      background: radial-gradient(circle at 35% 30%, #7dd3fc, #0284c7);
-      border: 2px solid #bae6fd; box-shadow: 0 8px 25px #000a;
+      background: radial-gradient(circle at 35% 30%, #fdba74, #ea580c);
+      border: 2px solid #fed7aa; box-shadow: 0 8px 25px #000a;
+    }
+    /* ---- FPV drive HUD ---- */
+    .hud {
+      position: relative; width: 100%;
+      height: calc(100vh - 150px); min-height: 420px;
+      border-radius: 16px; overflow: hidden; background: #000;
+      border: 1px solid var(--line); box-shadow: 0 14px 40px #0006;
+    }
+    .hud-camera {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; background: #030712;
+    }
+    .hud-top {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 5;
+    }
+    .hud-top #stop {
+      width: auto; padding: 10px 26px; border-radius: 999px;
+      background: var(--danger); box-shadow: 0 6px 22px #fb718577;
+      letter-spacing: .06em; font-size: .9rem;
+    }
+    .hud-telemetry {
+      position: absolute; left: 14px; bottom: 14px; z-index: 4;
+      background: #0b1220d9; border: 1px solid #2a374988; border-radius: 12px;
+      padding: 12px 14px; display: grid; gap: 6px; min-width: 210px;
+      font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: .82rem;
+      backdrop-filter: blur(3px);
+    }
+    .tele-row { color: #cbd5e1; display: flex; align-items: center; gap: 7px; }
+    .tele-row b { margin-left: auto; font-weight: 700; }
+    .tele-icon { width: 16px; text-align: center; color: var(--accent); }
+    .t-ok { color: var(--safe); }
+    .t-bad { color: var(--danger); }
+    .t-warn { color: #f59e0b; }
+    .tele-speed {
+      border-top: 1px solid #2a374988; padding-top: 7px; margin-top: 2px;
+      color: var(--muted); justify-content: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .speed-controls {
+      position: absolute; right: 18px; bottom: 220px; z-index: 5;
+      display: flex; align-items: center; gap: 8px;
+      background: #0b1220d9; border: 1px solid #2a374988; border-radius: 12px;
+      padding: 8px 10px; backdrop-filter: blur(3px);
+    }
+    .speed-controls button {
+      width: 40px; height: 40px; border-radius: 10px; font-size: 1.25rem;
+      font-weight: 800; line-height: 1;
+    }
+    .speed-controls .speed-readout {
+      min-width: 78px; text-align: center;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: .8rem; color: #e2e8f0;
+    }
+    .speed-controls .speed-readout b { display: block; color: var(--accent); font-size: 1rem; }
+    .hud-compass {
+      position: absolute; right: 16px; top: 16px; z-index: 4;
+      display: grid; justify-items: center; gap: 5px;
+    }
+    .compass-dial {
+      position: relative; width: 108px; height: 108px; border-radius: 50%;
+      background: radial-gradient(circle at 40% 32%, #1e293b, #0b1220 75%);
+      border: 3px solid #33415588; box-shadow: 0 8px 24px #000a, inset 0 0 20px #0008;
+    }
+    .compass-dial span {
+      position: absolute; font-size: .68rem; font-weight: 800; color: #94a3b8;
+    }
+    .compass-dial .c-n { top: 6px; left: 50%; transform: translateX(-50%); color: #fb923c; }
+    .compass-dial .c-s { bottom: 6px; left: 50%; transform: translateX(-50%); }
+    .compass-dial .c-e { right: 8px; top: 50%; transform: translateY(-50%); }
+    .compass-dial .c-w { left: 8px; top: 50%; transform: translateY(-50%); }
+    .compass-needle {
+      position: absolute; left: 50%; top: 50%; width: 4px; height: 40px;
+      transform-origin: 50% 100%;
+      transform: translate(-50%, -100%) rotate(0deg);
+      background: linear-gradient(#fb923c 55%, #f8fafc00);
+      border-radius: 3px; transition: transform .5s ease;
+    }
+    .compass-hub {
+      position: absolute; left: 50%; top: 50%; width: 12px; height: 12px;
+      transform: translate(-50%, -50%); border-radius: 50%;
+      background: #e2e8f0; border: 2px solid #475569;
+    }
+    .compass-label {
+      background: #0b1220d9; border: 1px solid #2a374988; border-radius: 999px;
+      padding: 3px 12px; font-size: .74rem; color: #e2e8f0;
+      font-variant-numeric: tabular-nums;
+    }
+    .hud-minimap {
+      position: absolute; left: 14px; top: 14px; z-index: 4; width: 190px;
+      border-radius: 10px; overflow: hidden; border: 1px solid #2a374988;
+      background: #030712d9; backdrop-filter: blur(3px);
+    }
+    .hud-minimap img { display: block; width: 100%; height: auto; min-height: 60px; }
+    .minimap-badge {
+      position: absolute; left: 6px; bottom: 6px; font-size: .66rem;
+      background: #0b1220cc; border-radius: 999px; padding: 2px 8px; color: var(--muted);
+    }
+    .hud-joystick {
+      position: absolute; right: 18px; bottom: 18px; z-index: 5;
+    }
+    .hud-joystick #joystick { width: min(38vw, 190px); }
+    .hud-bottom {
+      position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+      z-index: 4; width: min(400px, 44vw); display: grid; gap: 4px;
+    }
+    .hud-bottom .save-row input, .hud-bottom .save-row button { padding: 9px 12px; }
+    .hud-bottom #saveResult { background: #0b1220b0; border-radius: 8px; }
+    .hud-hint {
+      position: absolute; right: 18px; bottom: 230px; z-index: 3;
+      background: #0b1220b0; border-radius: 8px; padding: 4px 10px;
+      color: var(--muted); font-size: .68rem; max-width: 200px; text-align: center;
     }
     .readout, .row {
       width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
@@ -94,9 +213,45 @@
     }
     .save-row input { min-width: 0; border-radius: 12px; padding: 12px; }
     #saveMap, #saveWaypoints { width: auto; background: #047857; }
-    #saveMap:disabled, #saveWaypoints:disabled, .mini:disabled { opacity: .55; }
-    #clearWaypoints { background: #7c2d12; }
+    #saveMap:disabled, #saveWaypoints:disabled, .mini:disabled, .link-danger:disabled { opacity: .55; }
     .hint { color: var(--muted); font-size: .8rem; text-align: center; line-height: 1.4; }
+    /* ---- sectioned side panel ---- */
+    .side { display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+    .side .section { display: grid; gap: 9px; }
+    .side .section + .section { border-top: 1px solid var(--line); padding-top: 13px; }
+    .section-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      min-height: 26px;
+    }
+    .section-title {
+      font-size: .68rem; font-weight: 800; letter-spacing: .14em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    .map-row { display: flex; gap: 8px; }
+    .map-row select { flex: 1; min-width: 0; }
+    .icon-btn {
+      flex: none; width: 44px; padding: 0; border-radius: 10px;
+      background: #1e293b; border: 1px solid var(--line);
+      font-size: 1.1rem; font-weight: 700; line-height: 1;
+    }
+    .icon-btn:hover { background: #27364b; }
+    .link-danger {
+      width: auto; padding: 5px 12px; border-radius: 8px;
+      background: transparent; border: 1px solid #9f123988;
+      color: var(--danger); font-size: .72rem; font-weight: 700;
+    }
+    .link-danger:hover:enabled { background: #9f123933; }
+    .btn-ghost {
+      background: transparent; border: 1px solid var(--line); color: #e2e8f0;
+    }
+    .btn-ghost:hover { background: #1e293b; }
+    .side .row button { padding: 12px; }
+    .side > .section:last-child button { padding: 12px; }
+    .stat-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      color: var(--muted); font-size: .82rem;
+    }
+    .stat-row > :last-child { color: #e2e8f0; text-align: right; font-weight: 600; }
     #saveResult, #wpResult { min-height: 1.2em; }
     #saveResult.ok, #wpResult.ok { color: var(--safe); }
     #saveResult.error, #wpResult.error { color: var(--danger); }
@@ -105,7 +260,23 @@
       border-radius: 12px; border: 1px solid var(--line); overflow: hidden;
       touch-action: none;
     }
-    #wpCanvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+    .map-heavy .canvas-wrap { height: clamp(340px, calc(100vh - 250px), 980px); }
+    #wpCanvas, #navCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+    .zoom-tools {
+      position: absolute; right: 10px; top: 10px; z-index: 2;
+      display: grid; gap: 6px;
+    }
+    .zoom-tools button {
+      width: 42px; height: 42px; padding: 0; border-radius: 10px;
+      background: #0b1220cc; border: 1px solid var(--line); color: #f8fafc;
+      font-size: 1.15rem; font-weight: 800; line-height: 1;
+    }
+    .zoom-tools button.active { background: var(--accent); color: #041016; border-color: var(--accent); }
+    .zoom-level {
+      position: absolute; right: 10px; bottom: 10px; z-index: 2;
+      background: #0b1220cc; border: 1px solid var(--line); border-radius: 999px;
+      padding: 4px 10px; font-size: .72rem; color: var(--muted);
+    }
     .wp-list {
       list-style: none; margin: 0; padding: 0; display: grid; gap: 8px;
       max-height: 320px; overflow: auto;
@@ -128,7 +299,10 @@
     .mode-row button.active { background: var(--accent); color: #041016; }
     #saveKeepout { background: #b45309; }
     #startNav { background: #047857; }
-    #stopNav, #cancelMission { background: #7c2d12; }
+    #stopNav { background: #7c2d12; }
+    #goHome { background: #1e3a5f; border: 1px solid #38bdf855; }
+    #setPoseMode.active { background: var(--accent); color: #041016; }
+    .badge-pill.warn { background: #f59e0b; color: #1c1403; }
     #runMission { background: var(--accent); color: #041016; }
     .nav-controls { display: grid; gap: 8px; }
     .nav-controls button { padding: 12px; }
@@ -147,9 +321,27 @@
     .check-list input { width: auto; }
     @media (max-width: 860px) {
       body { padding: 8px; }
-      .layout { grid-template-columns: 1fr; }
+      .layout, .layout.map-heavy { grid-template-columns: 1fr; }
+      .layout.map-heavy .control,
+      .layout.map-heavy .side { max-height: none; overflow: visible; }
+      .map-heavy .canvas-wrap { height: 60vh; }
       .media { min-height: 180px; max-height: 34vh; }
       #joystick { width: min(70vw, 260px); }
+      .hud { height: calc(100vh - 130px); min-height: 380px; }
+      .hud-minimap { width: 120px; }
+      .hud-telemetry {
+        min-width: 0; font-size: .68rem; padding: 8px 10px; gap: 4px;
+        left: 8px; bottom: 8px;
+      }
+      .hud-compass { right: 8px; top: 8px; }
+      .compass-dial { width: 76px; height: 76px; }
+      .compass-needle { height: 28px; }
+      .hud-joystick { right: 10px; bottom: 10px; }
+      .hud-joystick #joystick { width: min(44vw, 170px); }
+      .hud-bottom {
+        left: 50%; bottom: auto; top: 60px; width: min(320px, 78vw);
+      }
+      .hud-hint { display: none; }
     }
   </style>
 </head>
@@ -166,120 +358,218 @@
     </nav>
 
     <section id="tab-drive" class="tab active">
-      <div class="layout">
-        <div class="panel views">
-          <div>
-            <img id="camera" class="media" alt="Live robot camera">
-            <div class="caption" id="cameraCaption">Live camera (same-origin proxy)</div>
-          </div>
-          <div class="map-wrap">
-            <div class="map-badge" id="mapBadge">Map waiting…</div>
-            <img id="map" class="media" alt="Live SLAM map">
-            <div class="caption">Live SLAM map · white free · black occupied · marker = robot</div>
+      <div class="hud">
+        <img id="camera" class="hud-camera" alt="Live robot camera">
+        <div class="hud-top">
+          <button id="stop" type="button">EMERGENCY STOP</button>
+        </div>
+        <div class="hud-telemetry">
+          <div class="tele-row"><span class="tele-icon">☀</span>LIDAR:
+            <b id="hudLidar" class="t-bad">--</b></div>
+          <div class="tele-row"><span class="tele-icon">▲</span>SAFETY:
+            <b id="hudSafety" class="t-ok">--</b></div>
+          <div class="tele-row"><span class="tele-icon">≈</span>WIFI:
+            <b id="hudWifi">--</b></div>
+          <div class="tele-row"><span class="tele-icon">▮</span>BATTERY:
+            <b id="hudBattery">--</b></div>
+          <div class="tele-row"><span class="tele-icon">⚙</span>ODRIVE:
+            <b id="hudOdrive" class="t-bad">--</b></div>
+          <div class="tele-row"><span class="tele-icon">◔</span>TIME:
+            <b id="hudTime">--:--:--</b></div>
+          <div class="tele-row tele-speed">
+            <span id="linear">0.000</span> m/s · <span id="angular">0.000</span> rad/s
           </div>
         </div>
-        <div class="panel control">
+        <div class="hud-compass">
+          <div class="compass-dial">
+            <span class="c-n">N</span><span class="c-e">E</span>
+            <span class="c-s">S</span><span class="c-w">W</span>
+            <div class="compass-needle" id="compassNeedle"></div>
+            <div class="compass-hub"></div>
+          </div>
+          <div class="compass-label" id="hudHeading">--° --</div>
+        </div>
+        <div class="hud-minimap">
+          <img id="map" alt="Live SLAM map">
+          <div class="minimap-badge" id="mapBadge">Map waiting…</div>
+        </div>
+        <div class="speed-controls" title="Teleop speed (max 20% of full robot speed)">
+          <button type="button" id="speedDown" aria-label="Decrease speed">−</button>
+          <div class="speed-readout">
+            <b id="speedPercent">70%</b>
+            <span id="speedMps">0.14 m/s</span>
+          </div>
+          <button type="button" id="speedUp" aria-label="Increase speed">+</button>
+        </div>
+        <div class="hud-joystick">
           <div id="joystick" aria-label="Hold and drag to drive">
             <div id="knob"></div>
           </div>
-          <div class="readout">
-            <div class="value"><small>Linear</small><span id="linear">0.000</span> m/s</div>
-            <div class="value"><small>Angular</small><span id="angular">0.000</span> rad/s</div>
-          </div>
+        </div>
+        <div class="hud-bottom">
           <div class="save-row">
             <input id="mapName" maxlength="64" placeholder="Map name (optional)" autocomplete="off">
-            <button id="saveMap">SAVE MAP</button>
+            <button id="saveMap" type="button">SAVE MAP</button>
           </div>
           <div id="saveResult" class="hint"></div>
-          <button id="stop">EMERGENCY STOP</button>
-          <div class="hint">
-            Hold the joystick to move; release to stop. Maximum mapping speeds:
-            0.10 m/s and 0.12 rad/s. Keyboard: W/A/S/D or arrow keys.
+          <div id="driveNavBlock" class="hint error" style="display:none;text-align:left">
+            Navigation is running — Drive teleop is blocked (would bypass collision_monitor).
+            Use Navigate Cancel/STOP, or Stop navigation first.
           </div>
         </div>
+        <div class="hud-hint" id="cameraCaption">Hold joystick to drive · W/A/S/D keys · release = stop</div>
       </div>
     </section>
 
     <section id="tab-waypoints" class="tab">
-      <div class="layout">
+      <div class="layout map-heavy">
         <div class="panel">
-          <div class="row" style="margin-bottom:10px">
-            <select id="mapSelect"></select>
-            <button class="mini" id="reloadMaps" type="button">Reload</button>
-          </div>
-          <div class="mode-row">
-            <button type="button" id="modeWaypoint" class="active">Waypoints</button>
-            <button type="button" id="modeKeepout">Keep-out zones</button>
-          </div>
           <div class="canvas-wrap">
             <div class="map-badge" id="wpBadge">Select a saved map</div>
+            <div class="zoom-tools">
+              <button type="button" id="wpZoomIn" title="Zoom in">+</button>
+              <button type="button" id="wpZoomOut" title="Zoom out">−</button>
+              <button type="button" id="wpZoomFit" title="Fit map">⤢</button>
+              <button type="button" id="wpPanMode" title="Pan mode">✥</button>
+              <button type="button" id="wpRotate" title="Rotate 90°">⟳</button>
+            </div>
+            <div class="zoom-level" id="wpZoomLevel">100%</div>
             <canvas id="wpCanvas" width="640" height="480"></canvas>
           </div>
           <div class="caption" id="wpCaption">
-            Click the map to add waypoints in order. Selected waypoint can be moved by clicking again.
+            Click empty map to add a waypoint. Drag a marker to move it. Use pan/zoom tools on the right.
           </div>
         </div>
-        <div class="panel control" style="align-items:stretch">
-          <div class="hint" style="text-align:left">
-            <b>Waypoints:</b> destinations for autonomous missions.<br>
-            <b>Keep-out zones:</b> drag red boxes over areas the robot must never enter
-            (or where it cannot detect obstacles). Saved as a Nav2 filter mask.
+        <div class="panel side">
+          <div class="section">
+            <div class="section-head">
+              <span class="section-title">Map</span>
+              <button class="link-danger" id="deleteMap" type="button">Delete map</button>
+            </div>
+            <div class="map-row">
+              <select id="mapSelect"></select>
+              <button class="icon-btn" id="reloadMaps" type="button" title="Reload map list">⟳</button>
+            </div>
           </div>
-          <ul class="wp-list" id="wpList"></ul>
-          <div class="row" id="wpButtons">
-            <button id="clearWaypoints" type="button">Clear all</button>
-            <button id="saveWaypoints" type="button">Save waypoints</button>
+          <div class="section">
+            <span class="section-title">Edit mode</span>
+            <div class="mode-row" style="margin-bottom:0">
+              <button type="button" id="modeWaypoint" class="active">Waypoints</button>
+              <button type="button" id="modeKeepout">Keep-out zones</button>
+            </div>
+            <div class="hint" style="text-align:left" id="modeHint">
+              Click empty map to add destinations. Drag markers to move. Mark one as Home.
+            </div>
           </div>
-          <div class="row" id="keepoutButtons" style="display:none">
-            <button id="clearKeepout" type="button">Clear boxes</button>
-            <button id="saveKeepout" type="button">Save keep-out</button>
+          <div class="section">
+            <div class="section-head">
+              <span class="section-title" id="wpListTitle">Waypoints</span>
+              <span class="badge-pill" id="wpCount">0</span>
+            </div>
+            <ul class="wp-list" id="wpList"></ul>
           </div>
-          <div id="wpResult" class="hint"></div>
+          <div class="section">
+            <div class="row" id="wpButtons">
+              <button id="clearWaypoints" class="btn-ghost" type="button">Clear all</button>
+              <button id="saveWaypoints" type="button">Save waypoints</button>
+            </div>
+            <div class="row" id="keepoutButtons" style="display:none">
+              <button id="clearKeepout" class="btn-ghost" type="button">Clear boxes</button>
+              <button id="saveKeepout" type="button">Save keep-out</button>
+            </div>
+            <div id="keepoutRestartHint" class="hint" style="display:none;text-align:left;color:#fbbf24">
+              Keep-out changes apply only after a navigation restart (Stop → Start on the Navigate tab).
+            </div>
+            <div id="wpResult" class="hint"></div>
+          </div>
         </div>
       </div>
     </section>
 
     <section id="tab-navigate" class="tab">
-      <div class="layout">
+      <div class="layout map-heavy">
         <div class="panel">
-          <div class="row" style="margin-bottom:10px">
-            <select id="navMapSelect"></select>
-            <button class="mini" id="navReload" type="button">Reload</button>
-          </div>
           <div class="canvas-wrap">
             <div class="map-badge" id="navBadge">Select a saved map</div>
+            <div class="zoom-tools">
+              <button type="button" id="navZoomIn" title="Zoom in">+</button>
+              <button type="button" id="navZoomOut" title="Zoom out">−</button>
+              <button type="button" id="navZoomFit" title="Fit map">⤢</button>
+              <button type="button" id="navPanMode" title="Pan mode">✥</button>
+              <button type="button" id="navRotate" title="Rotate 90°">⟳</button>
+            </div>
+            <div class="zoom-level" id="navZoomLevel">100%</div>
             <canvas id="navCanvas" width="640" height="480"></canvas>
           </div>
           <div class="caption" id="navCaption">
-            Start the navigation stack, then click the map to set the robot's start
-            pose (click and drag to aim its heading). Green dots are waypoints; red boxes are keep-out zones.
+            Follow the steps on the right: start navigation, set the robot pose on the map, then run the mission.
           </div>
         </div>
-        <div class="panel control" style="align-items:stretch">
-          <div class="nav-status">
-            <div>Stack: <span id="navStackPill" class="badge-pill">stopped</span>
-              Action server: <span id="navActionPill" class="badge-pill">no</span></div>
-            <div>Status: <b id="navMessage">idle</b></div>
-            <div>Progress: <span id="navProgress">–</span> · distance left:
-              <span id="navDistance">–</span></div>
-          </div>
-          <div class="nav-controls">
-            <div class="row">
-              <button id="startNav" type="button">Start navigation</button>
-              <button id="stopNav" type="button">Stop navigation</button>
+        <div class="panel side">
+          <div class="section">
+            <div class="section-head">
+              <span class="section-title">1 · Map</span>
             </div>
-            <button id="setPoseMode" type="button">Set start pose (click map)</button>
-          </div>
-          <div class="hint" style="text-align:left">Mission waypoints (in order):</div>
-          <ul class="check-list" id="navWpList"></ul>
-          <div class="nav-controls">
-            <button id="runMission" type="button">Run mission</button>
-            <div class="row">
-              <button id="cancelMission" type="button">Cancel</button>
-              <button id="navEStop" type="button" style="background:var(--danger)">STOP</button>
+            <div class="map-row">
+              <select id="navMapSelect"></select>
+              <button class="icon-btn" id="navReload" type="button" title="Reload map list">⟳</button>
             </div>
           </div>
-          <div id="navResult" class="hint"></div>
+          <div class="section">
+            <div class="section-head">
+              <span class="section-title">2 · Start navigation</span>
+              <span id="navStackPill" class="badge-pill">stopped</span>
+            </div>
+            <div class="hint" style="text-align:left">
+              Required before missions. Wait until Action server shows <b>ready</b>.
+              Starting navigation stops SLAM; stopping navigation does <b>not</b> restart SLAM —
+              restart <code>agv-mapping-stack</code> when you need to map again.
+            </div>
+            <div class="nav-status">
+              <div class="stat-row"><span>Action server</span>
+                <span><span id="navActionPill" class="badge-pill">no</span></span></div>
+              <div class="stat-row"><span>Status</span><b id="navMessage">idle</b></div>
+              <div class="stat-row"><span>Progress</span>
+                <span><span id="navProgress">–</span> · <span id="navDistance">–</span></span></div>
+            </div>
+            <div class="row">
+              <button id="startNav" type="button">Start</button>
+              <button id="stopNav" type="button">Stop</button>
+            </div>
+          </div>
+          <div class="section">
+            <div class="section-head">
+              <span class="section-title">3 · Robot pose</span>
+              <span id="navPosePill" class="badge-pill">not set</span>
+            </div>
+            <div class="hint" style="text-align:left" id="navPoseHint">
+              Click the map where the robot is, then drag to aim its heading.
+            </div>
+            <button id="setPoseMode" type="button">Set pose on map</button>
+          </div>
+          <div class="section">
+            <div class="section-head">
+              <span class="section-title">4 · Mission</span>
+              <span class="badge-pill" id="navWpCount">0</span>
+            </div>
+            <div class="row" style="margin-bottom:6px">
+              <button class="mini btn-ghost" id="navSelectAll" type="button">Select all</button>
+              <button class="mini btn-ghost" id="navSelectNone" type="button">Select none</button>
+            </div>
+            <ul class="check-list" id="navWpList"></ul>
+            <div class="nav-controls">
+              <button id="runMission" type="button">Run selected waypoints</button>
+              <div class="hint" style="text-align:left">
+                Will auto-start navigation if needed, then requires a map pose.
+              </div>
+              <button id="goHome" type="button" class="btn-ghost">Go home</button>
+              <div class="row">
+                <button id="cancelMission" class="btn-ghost" type="button">Cancel</button>
+                <button id="navEStop" type="button" style="background:var(--danger)">STOP</button>
+              </div>
+            </div>
+            <div id="navResult" class="hint"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -298,22 +588,38 @@
     const mapName = document.querySelector('#mapName');
     const saveMapButton = document.querySelector('#saveMap');
     const saveResult = document.querySelector('#saveResult');
+    const driveNavBlock = document.querySelector('#driveNavBlock');
+    const keepoutRestartHint = document.querySelector('#keepoutRestartHint');
     const mapSelect = document.querySelector('#mapSelect');
+    /** Shared preferred map name so Waypoints and Navigate stay in sync. */
+    let preferredMapName = '';
     const wpCanvas = document.querySelector('#wpCanvas');
     const wpCtx = wpCanvas.getContext('2d');
     const wpBadge = document.querySelector('#wpBadge');
     const wpList = document.querySelector('#wpList');
     const wpResult = document.querySelector('#wpResult');
     const saveWaypointsButton = document.querySelector('#saveWaypoints');
+    const deleteMapButton = document.querySelector('#deleteMap');
+    const wpCount = document.querySelector('#wpCount');
+    const wpListTitle = document.querySelector('#wpListTitle');
+    const modeHint = document.querySelector('#modeHint');
     const wpCaption = document.querySelector('#wpCaption');
     const modeWaypoint = document.querySelector('#modeWaypoint');
     const modeKeepout = document.querySelector('#modeKeepout');
     const wpButtons = document.querySelector('#wpButtons');
     const keepoutButtons = document.querySelector('#keepoutButtons');
-    const maxLinear = 0.10;
-    const maxAngular = 0.12;
+    const maxLinearCap = 0.20;  // hard UI fallback; server enforces 20% of full speed
+    const maxAngularCap = 0.40;
+    let maxLinear = 0.14;
+    let maxAngular = 0.28;
+    let speedPercent = 70;
     const state = { linear: 0, angular: 0, active: false, pointer: null };
+    let driveLocked = false;
     const keys = new Set();
+    const speedPercentText = document.querySelector('#speedPercent');
+    const speedMpsText = document.querySelector('#speedMps');
+    const speedUpButton = document.querySelector('#speedUp');
+    const speedDownButton = document.querySelector('#speedDown');
     const wpState = {
       maps: [],
       map: null,
@@ -321,6 +627,7 @@
       waypoints: [],
       boxes: [],
       selected: null,
+      draggingWp: null,
       dirty: false,
       keepoutDirty: false,
       mode: 'waypoint',
@@ -335,25 +642,46 @@
         document.querySelector(`#tab-${button.dataset.tab}`).classList.add('active');
         if (button.dataset.tab === 'waypoints') {
           release();
-          loadMaps().catch(() => {});
+          loadMaps(preferredMapName || undefined)
+            .then(() => requestAnimationFrame(() => { if (wpState.image) wpView.fit(); }))
+            .catch(error => {
+              wpResult.className = 'hint error';
+              wpResult.textContent = error.message;
+            });
         } else if (button.dataset.tab === 'navigate') {
           release();
-          navLoadMaps().catch(() => {});
+          navLoadMaps(preferredMapName || undefined)
+            .then(() => requestAnimationFrame(() => { if (navState.image) navView.fit(); }))
+            .catch(error => {
+              navResult.className = 'hint error';
+              navResult.textContent = error.message;
+            });
         }
       });
     });
 
     function attachCamera() {
-      camera.src = `/camera/stream?t=${Date.now()}`;
+      // Snapshot polling is more reliable over Wi-Fi than a long MJPEG pipe
+      // through the mapping proxy (avoids browser/proxy stream timeouts).
+      camera.src = `/camera/snapshot?t=${Date.now()}`;
+    }
+    let cameraTimer = null;
+    let cameraFailCount = 0;
+    function startCameraLoop() {
+      if (cameraTimer) clearInterval(cameraTimer);
+      attachCamera();
+      cameraTimer = setInterval(attachCamera, 150);
     }
     camera.addEventListener('error', () => {
-      cameraCaption.textContent = 'Camera unavailable — retrying…';
-      setTimeout(attachCamera, 2500);
+      cameraFailCount += 1;
+      if (cameraFailCount >= 3) {
+        cameraCaption.textContent = 'Camera unavailable — retrying…';
+      }
     });
     camera.addEventListener('load', () => {
-      cameraCaption.textContent = 'Live camera';
+      cameraFailCount = 0;
     });
-    attachCamera();
+    startCameraLoop();
 
     function refreshMap() {
       mapImage.src = `/api/map.png?t=${Date.now()}`;
@@ -372,6 +700,7 @@
       knob.style.top = '50%';
     }
     function setJoystick(clientX, clientY) {
+      if (driveLocked) return;
       const box = joystick.getBoundingClientRect();
       const radius = box.width / 2;
       let x = (clientX - (box.left + radius)) / radius;
@@ -398,6 +727,7 @@
       sendCommand();
     }
     async function sendCommand() {
+      if (driveLocked && state.active) return;
       try {
         await fetch('/api/cmd_vel', {
           method: 'POST',
@@ -437,19 +767,58 @@
     }
 
     joystick.addEventListener('pointerdown', event => {
+      if (driveLocked) return;
       state.pointer = event.pointerId;
       joystick.setPointerCapture(event.pointerId);
       setJoystick(event.clientX, event.clientY);
+      sendCommand();
     });
     joystick.addEventListener('pointermove', event => {
-      if (event.pointerId === state.pointer) setJoystick(event.clientX, event.clientY);
+      if (event.pointerId === state.pointer) {
+        setJoystick(event.clientX, event.clientY);
+        sendCommand();
+      }
     });
     joystick.addEventListener('pointerup', release);
     joystick.addEventListener('pointercancel', release);
     document.querySelector('#stop').addEventListener('click', emergencyStop);
     saveMapButton.addEventListener('click', saveMap);
 
+    function updateSpeedReadout() {
+      speedPercentText.textContent = `${speedPercent}%`;
+      speedMpsText.textContent = `${maxLinear.toFixed(2)} m/s`;
+      cameraCaption.textContent = driveLocked
+        ? 'Manual Drive locked while navigation is running'
+        : `Hold joystick to drive · speed ${speedPercent}% (max 20% full) · W/A/S/D`;
+    }
+    async function setSpeedPercent(next) {
+      const clamped = Math.max(25, Math.min(100, Math.round(next)));
+      try {
+        const response = await fetch('/api/speed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ percent: clamped })
+        });
+        const value = await response.json();
+        if (!response.ok) throw new Error(value.error || 'Speed update failed');
+        speedPercent = value.speed_percent;
+        maxLinear = value.max_linear_mps;
+        maxAngular = value.max_angular_rps;
+        updateSpeedReadout();
+      } catch (error) {
+        statusText.textContent = error.message;
+      }
+    }
+    speedUpButton.addEventListener('click', () => setSpeedPercent(speedPercent + 10));
+    speedDownButton.addEventListener('click', () => setSpeedPercent(speedPercent - 10));
+    updateSpeedReadout();
+
     function applyKeys() {
+      if (driveLocked) {
+        keys.clear();
+        release();
+        return;
+      }
       const forward = keys.has('w') || keys.has('arrowup');
       const reverse = keys.has('s') || keys.has('arrowdown');
       const left = keys.has('a') || keys.has('arrowleft');
@@ -473,6 +842,20 @@
       try {
         const response = await fetch('/api/status', { cache: 'no-store' });
         const value = await response.json();
+        const wasLocked = driveLocked;
+        driveLocked = !!value.navigation_running;
+        joystick.classList.toggle('locked', driveLocked);
+        if (driveNavBlock) driveNavBlock.style.display = driveLocked ? '' : 'none';
+        if (driveLocked && !wasLocked) release();
+        if (typeof value.speed_percent === 'number') {
+          speedPercent = value.speed_percent;
+          maxLinear = value.max_linear_mps || maxLinear;
+          maxAngular = value.max_angular_rps || maxAngular;
+          updateSpeedReadout();
+        }
+        cameraCaption.textContent = driveLocked
+          ? 'Manual Drive locked while navigation is running'
+          : `Hold joystick to drive · speed ${speedPercent}% (max 20% full) · W/A/S/D`;
         const ok = response.ok && value.cmd_vel_subscribers > 0;
         dot.classList.toggle('ok', ok);
         const map = value.map || {};
@@ -486,6 +869,54 @@
         dot.classList.remove('ok'); statusText.textContent = 'Controller offline';
       }
     }, 1000);
+    const hudLidar = document.querySelector('#hudLidar');
+    const hudSafety = document.querySelector('#hudSafety');
+    const hudWifi = document.querySelector('#hudWifi');
+    const hudBattery = document.querySelector('#hudBattery');
+    const hudOdrive = document.querySelector('#hudOdrive');
+    const hudTime = document.querySelector('#hudTime');
+    const hudHeading = document.querySelector('#hudHeading');
+    const compassNeedle = document.querySelector('#compassNeedle');
+    function setPill(el, text, cls) {
+      el.textContent = text;
+      el.className = cls;
+    }
+    setInterval(() => {
+      hudTime.textContent = new Date().toLocaleTimeString();
+    }, 1000);
+    setInterval(async () => {
+      if (!document.querySelector('#tab-drive').classList.contains('active')) return;
+      try {
+        const value = await (await fetch('/api/hud', { cache: 'no-store' })).json();
+        if (!value.ok) throw new Error(value.error || 'hud unavailable');
+        setPill(hudLidar, value.lidar_connected ? 'CONNECTED' : 'NO DATA',
+          value.lidar_connected ? 't-ok' : 't-bad');
+        const minCm = value.safety_min_cm;
+        setPill(hudSafety,
+          minCm != null ? `nearest ${Math.round(minCm)} cm` : '--',
+          value.safety_blocked ? 't-bad' : (minCm != null && minCm < 40 ? 't-warn' : 't-ok'));
+        hudWifi.textContent = value.wifi_ssid && value.wifi_ssid !== '--'
+          ? value.wifi_ssid : 'connected';
+        const batt = value.battery_percent;
+        setPill(hudBattery,
+          batt != null ? `${Math.round(batt)}%` : '--',
+          batt == null ? '' : (batt < 20 ? 't-bad' : (batt < 40 ? 't-warn' : 't-ok')));
+        setPill(hudOdrive,
+          value.estop ? 'E-STOP' : (value.odrive_connected ? 'CONNECTED' : 'OFFLINE'),
+          value.estop ? 't-bad' : (value.odrive_connected ? 't-ok' : 't-bad'));
+        if (value.compass_ok && value.compass_heading != null) {
+          hudHeading.textContent =
+            `${value.compass_heading.toFixed(0)}° ${value.compass_direction || ''}`;
+          compassNeedle.style.transform =
+            `translate(-50%, -100%) rotate(${value.compass_heading}deg)`;
+        } else {
+          hudHeading.textContent = '--° --';
+        }
+      } catch (_) {
+        setPill(hudLidar, '--', '');
+        setPill(hudOdrive, 'OFFLINE', 't-bad');
+      }
+    }, 1200);
     addEventListener('blur', emergencyStop);
     addEventListener('pagehide', emergencyStop);
     document.addEventListener('visibilitychange', () => {
@@ -503,76 +934,334 @@
       const y = meta.origin.y + (meta.height - 1 - row) * meta.resolution;
       return { x, y };
     }
-    function eventToPixel(event) {
-      const rect = wpCanvas.getBoundingClientRect();
-      const scaleX = wpCanvas.width / rect.width;
-      const scaleY = wpCanvas.height / rect.height;
-      return {
-        col: (event.clientX - rect.left) * scaleX,
-        row: (event.clientY - rect.top) * scaleY,
+    // ---- Zoom / pan / rotate viewport ----
+    // Map image pixels -> screen: screen = map * scale + offset (after optional 90° rotation).
+    function makeViewport(canvas, wrap, zoomLevelEl, onChange) {
+      const vp = {
+        scale: 1, ox: 0, oy: 0, imgW: 0, imgH: 0, fitScale: 1,
+        rot: 0, panMode: false, panning: null, pinch: null,
+        pointers: new Map(), onPinchStart: null,
       };
+      vp.dispW = () => (vp.rot % 180 === 0 ? vp.imgW : vp.imgH);
+      vp.dispH = () => (vp.rot % 180 === 0 ? vp.imgH : vp.imgW);
+      // Original map pixel -> display pixel (after rotation).
+      vp.mapToDisp = (col, row) => {
+        const w = vp.imgW;
+        const h = vp.imgH;
+        if (vp.rot === 90) return { col: h - 1 - row, row: col };
+        if (vp.rot === 180) return { col: w - 1 - col, row: h - 1 - row };
+        if (vp.rot === 270) return { col: row, row: w - 1 - col };
+        return { col, row };
+      };
+      // Display pixel -> original map pixel.
+      vp.dispToMap = (col, row) => {
+        const w = vp.imgW;
+        const h = vp.imgH;
+        if (vp.rot === 90) return { col: row, row: h - 1 - col };
+        if (vp.rot === 180) return { col: w - 1 - col, row: h - 1 - row };
+        if (vp.rot === 270) return { col: w - 1 - row, row: col };
+        return { col, row };
+      };
+      vp.resize = () => {
+        const w = Math.max(1, wrap.clientWidth);
+        const h = Math.max(1, wrap.clientHeight);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+          return true;
+        }
+        return false;
+      };
+      vp.fit = () => {
+        vp.resize();
+        const dw = vp.dispW();
+        const dh = vp.dispH();
+        if (!dw || !dh) { onChange(); return; }
+        vp.fitScale = Math.min(canvas.width / dw, canvas.height / dh);
+        vp.scale = vp.fitScale;
+        vp.ox = (canvas.width - dw * vp.scale) / 2;
+        vp.oy = (canvas.height - dh * vp.scale) / 2;
+        vp.update();
+      };
+      vp.setImage = (w, h) => { vp.imgW = w; vp.imgH = h; vp.rot = 0; vp.fit(); };
+      vp.rotate90 = () => {
+        vp.rot = (vp.rot + 90) % 360;
+        vp.fit();
+      };
+      vp.clamp = () => {
+        const dw = vp.dispW();
+        const dh = vp.dispH();
+        if (!dw || !dh) return;
+        vp.scale = Math.min(vp.fitScale * 12, Math.max(vp.fitScale * 0.5, vp.scale));
+        const margin = 60;
+        vp.ox = Math.min(canvas.width - margin, Math.max(margin - dw * vp.scale, vp.ox));
+        vp.oy = Math.min(canvas.height - margin, Math.max(margin - dh * vp.scale, vp.oy));
+      };
+      vp.zoomAt = (factor, sx, sy) => {
+        if (!vp.imgW) return;
+        const before = vp.scale;
+        vp.scale = Math.min(vp.fitScale * 12, Math.max(vp.fitScale * 0.5, vp.scale * factor));
+        const applied = vp.scale / before;
+        vp.ox = sx - (sx - vp.ox) * applied;
+        vp.oy = sy - (sy - vp.oy) * applied;
+        vp.clamp();
+        vp.update();
+      };
+      vp.update = () => {
+        if (zoomLevelEl) {
+          zoomLevelEl.textContent = vp.fitScale
+            ? `${Math.round(vp.scale / vp.fitScale * 100)}%` : '100%';
+        }
+        onChange();
+      };
+      vp.screenFromEvent = event => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: (event.clientX - rect.left) * (canvas.width / rect.width),
+          y: (event.clientY - rect.top) * (canvas.height / rect.height),
+        };
+      };
+      // Event -> original map pixel coordinates.
+      vp.toMap = event => {
+        const s = vp.screenFromEvent(event);
+        const dCol = (s.x - vp.ox) / vp.scale;
+        const dRow = (s.y - vp.oy) / vp.scale;
+        return vp.dispToMap(dCol, dRow);
+      };
+      // Original map pixel -> screen.
+      vp.toScreen = (col, row) => {
+        const d = vp.mapToDisp(col, row);
+        return { x: d.col * vp.scale + vp.ox, y: d.row * vp.scale + vp.oy };
+      };
+      vp.gestureActive = event =>
+        vp.panMode || vp.panning || vp.pinch || (event && event.button === 1);
+      return vp;
+    }
+    function bindViewport(vp, canvas, ids) {
+      const zoomInBtn = document.querySelector(ids.zoomIn);
+      const zoomOutBtn = document.querySelector(ids.zoomOut);
+      const fitBtn = document.querySelector(ids.fit);
+      const panBtn = document.querySelector(ids.pan);
+      const rotateBtn = ids.rotate ? document.querySelector(ids.rotate) : null;
+      zoomInBtn.addEventListener('click', () =>
+        vp.zoomAt(1.3, canvas.width / 2, canvas.height / 2));
+      zoomOutBtn.addEventListener('click', () =>
+        vp.zoomAt(1 / 1.3, canvas.width / 2, canvas.height / 2));
+      fitBtn.addEventListener('click', () => vp.fit());
+      panBtn.addEventListener('click', () => {
+        vp.panMode = !vp.panMode;
+        panBtn.classList.toggle('active', vp.panMode);
+        canvas.style.cursor = vp.panMode ? 'grab' : 'crosshair';
+      });
+      if (rotateBtn) rotateBtn.addEventListener('click', () => vp.rotate90());
+      canvas.addEventListener('wheel', event => {
+        event.preventDefault();
+        const s = vp.screenFromEvent(event);
+        vp.zoomAt(event.deltaY < 0 ? 1.2 : 1 / 1.2, s.x, s.y);
+      }, { passive: false });
+      canvas.addEventListener('pointerdown', event => {
+        const s = vp.screenFromEvent(event);
+        vp.pointers.set(event.pointerId, s);
+        if (vp.pointers.size === 2) {
+          const pts = [...vp.pointers.values()];
+          vp.pinch = {
+            dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+            cx: (pts[0].x + pts[1].x) / 2,
+            cy: (pts[0].y + pts[1].y) / 2,
+          };
+          vp.panning = null;
+          if (vp.onPinchStart) vp.onPinchStart();
+          canvas.setPointerCapture(event.pointerId);
+        } else if (vp.panMode || event.button === 1) {
+          event.preventDefault();
+          vp.panning = { id: event.pointerId, x: s.x, y: s.y };
+          canvas.setPointerCapture(event.pointerId);
+        }
+      });
+      canvas.addEventListener('pointermove', event => {
+        if (!vp.pointers.has(event.pointerId)) return;
+        const s = vp.screenFromEvent(event);
+        vp.pointers.set(event.pointerId, s);
+        if (vp.pinch && vp.pointers.size >= 2) {
+          const pts = [...vp.pointers.values()];
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          const cx = (pts[0].x + pts[1].x) / 2;
+          const cy = (pts[0].y + pts[1].y) / 2;
+          if (vp.pinch.dist > 0) vp.zoomAt(dist / vp.pinch.dist, cx, cy);
+          vp.ox += cx - vp.pinch.cx;
+          vp.oy += cy - vp.pinch.cy;
+          vp.clamp();
+          vp.update();
+          vp.pinch = { dist, cx, cy };
+        } else if (vp.panning && vp.panning.id === event.pointerId) {
+          vp.ox += s.x - vp.panning.x;
+          vp.oy += s.y - vp.panning.y;
+          vp.panning.x = s.x;
+          vp.panning.y = s.y;
+          vp.clamp();
+          vp.update();
+        }
+      });
+      const endGesture = event => {
+        vp.pointers.delete(event.pointerId);
+        if (vp.pointers.size < 2) vp.pinch = null;
+        if (vp.panning && vp.panning.id === event.pointerId) vp.panning = null;
+      };
+      canvas.addEventListener('pointerup', endGesture);
+      canvas.addEventListener('pointercancel', endGesture);
+    }
+    const wpView = makeViewport(
+      wpCanvas,
+      wpCanvas.parentElement,
+      document.querySelector('#wpZoomLevel'),
+      () => drawWaypoints()
+    );
+    bindViewport(wpView, wpCanvas, {
+      zoomIn: '#wpZoomIn', zoomOut: '#wpZoomOut', fit: '#wpZoomFit',
+      pan: '#wpPanMode', rotate: '#wpRotate',
+    });
+    wpView.onPinchStart = () => {
+      if (wpState.drag || wpState.draggingWp) {
+        wpState.drag = null;
+        wpState.draggingWp = null;
+        drawWaypoints();
+      }
+    };
+    function drawRotatedImage(ctx, image, vp) {
+      const dw = vp.dispW();
+      const dh = vp.dispH();
+      ctx.save();
+      ctx.translate(vp.ox, vp.oy);
+      ctx.scale(vp.scale, vp.scale);
+      if (vp.rot === 90) {
+        ctx.translate(dh, 0);
+        ctx.rotate(Math.PI / 2);
+      } else if (vp.rot === 180) {
+        ctx.translate(dw, dh);
+        ctx.rotate(Math.PI);
+      } else if (vp.rot === 270) {
+        ctx.translate(0, dw);
+        ctx.rotate(-Math.PI / 2);
+      }
+      ctx.drawImage(image, 0, 0);
+      ctx.restore();
     }
     function drawWaypoints() {
       const meta = wpState.map;
       const image = wpState.image;
-      if (!meta || !image) {
-        wpCtx.fillStyle = '#030712';
-        wpCtx.fillRect(0, 0, wpCanvas.width, wpCanvas.height);
-        return;
-      }
-      wpCanvas.width = image.width;
-      wpCanvas.height = image.height;
-      wpCtx.drawImage(image, 0, 0);
+      wpView.resize();
+      wpCtx.fillStyle = '#030712';
+      wpCtx.fillRect(0, 0, wpCanvas.width, wpCanvas.height);
+      if (!meta || !image) return;
+      const vp = wpView;
+      wpCtx.imageSmoothingEnabled = vp.scale < 1.5;
+      drawRotatedImage(wpCtx, image, vp);
       const drawBox = (box, active) => {
+        const p = vp.toScreen(box.x, box.y);
+        const q = vp.toScreen(box.x + box.w, box.y + box.h);
+        const x = Math.min(p.x, q.x);
+        const y = Math.min(p.y, q.y);
+        const w = Math.abs(q.x - p.x);
+        const h = Math.abs(q.y - p.y);
         wpCtx.fillStyle = active ? '#fb718533' : '#fb718544';
-        wpCtx.fillRect(box.x, box.y, box.w, box.h);
+        wpCtx.fillRect(x, y, w, h);
         wpCtx.strokeStyle = '#fb7185';
         wpCtx.lineWidth = 2;
-        wpCtx.strokeRect(box.x, box.y, box.w, box.h);
+        wpCtx.strokeRect(x, y, w, h);
       };
-      wpState.boxes.forEach(box => drawBox(box, false));
+      wpState.boxes.forEach((box, index) => {
+        drawBox(box, false);
+        const p = vp.toScreen(box.x, box.y);
+        wpCtx.fillStyle = '#fb7185';
+        wpCtx.font = 'bold 11px Inter, sans-serif';
+        wpCtx.textAlign = 'left';
+        wpCtx.textBaseline = 'top';
+        wpCtx.fillText(`Z${index + 1}`, p.x + 4, p.y + 4);
+      });
       if (wpState.drag) drawBox(wpState.drag, true);
       wpState.waypoints.forEach((wp, index) => {
-        const p = worldToPixel(wp.x, wp.y, meta);
+        const mp = worldToPixel(wp.x, wp.y, meta);
+        const p = vp.toScreen(mp.col, mp.row);
+        if (index > 0) {
+          const prevMp = worldToPixel(wpState.waypoints[index - 1].x, wpState.waypoints[index - 1].y, meta);
+          const prev = vp.toScreen(prevMp.col, prevMp.row);
+          wpCtx.beginPath();
+          wpCtx.moveTo(prev.x, prev.y);
+          wpCtx.lineTo(p.x, p.y);
+          wpCtx.strokeStyle = '#38bdf888';
+          wpCtx.lineWidth = 2;
+          wpCtx.stroke();
+        }
         const selected = wp.id === wpState.selected;
+        const isHome = wp.role === 'home';
         wpCtx.beginPath();
-        wpCtx.arc(p.col, p.row, selected ? 10 : 8, 0, Math.PI * 2);
-        wpCtx.fillStyle = selected ? '#38bdf8' : '#22c55e';
+        wpCtx.arc(p.x, p.y, selected ? 11 : 9, 0, Math.PI * 2);
+        wpCtx.fillStyle = isHome ? '#f59e0b' : (selected ? '#38bdf8' : '#22c55e');
         wpCtx.fill();
         wpCtx.strokeStyle = '#0b1220';
         wpCtx.lineWidth = 2;
         wpCtx.stroke();
         wpCtx.fillStyle = '#fff';
-        wpCtx.font = 'bold 12px Inter, sans-serif';
+        wpCtx.font = 'bold 11px Inter, sans-serif';
         wpCtx.textAlign = 'center';
         wpCtx.textBaseline = 'middle';
-        wpCtx.fillText(String(index + 1), p.col, p.row);
-        if (index > 0) {
-          const prev = worldToPixel(wpState.waypoints[index - 1].x, wpState.waypoints[index - 1].y, meta);
-          wpCtx.beginPath();
-          wpCtx.moveTo(prev.col, prev.row);
-          wpCtx.lineTo(p.col, p.row);
-          wpCtx.strokeStyle = '#38bdf888';
-          wpCtx.lineWidth = 2;
-          wpCtx.stroke();
-        }
+        wpCtx.fillText(isHome ? 'H' : String(index + 1), p.x, p.y);
+      });
+    }
+    function renderKeepoutList() {
+      wpList.innerHTML = '';
+      wpCount.textContent = wpState.boxes.length;
+      if (!wpState.boxes.length) {
+        wpList.innerHTML = '<li class="hint">No keep-out boxes yet. Drag on the map to draw one.</li>';
+        return;
+      }
+      wpState.boxes.forEach((box, index) => {
+        const li = document.createElement('li');
+        li.className = 'wp-item';
+        li.innerHTML = `
+          <div>
+            <strong>Zone ${index + 1}</strong>
+            <small>${box.w}×${box.h} px · at (${box.x}, ${box.y})</small>
+          </div>
+          <div class="wp-actions">
+            <button class="mini danger" data-act="del-box" data-index="${index}" type="button">Delete</button>
+          </div>`;
+        wpList.appendChild(li);
+      });
+      wpList.querySelectorAll('button[data-act="del-box"]').forEach(button => {
+        button.addEventListener('click', () => {
+          const index = Number(button.dataset.index);
+          if (index < 0 || index >= wpState.boxes.length) return;
+          wpState.boxes.splice(index, 1);
+          wpState.keepoutDirty = true;
+          renderKeepoutList();
+          drawWaypoints();
+        });
       });
     }
     function renderWaypointList() {
+      if (wpState.mode === 'keepout') {
+        renderKeepoutList();
+        return;
+      }
       wpList.innerHTML = '';
+      wpCount.textContent = wpState.waypoints.length;
       if (!wpState.waypoints.length) {
         wpList.innerHTML = '<li class="hint">No waypoints yet. Click the map to add one.</li>';
         return;
       }
       wpState.waypoints.forEach((wp, index) => {
         const li = document.createElement('li');
+        const isHome = wp.role === 'home';
         li.className = 'wp-item' + (wp.id === wpState.selected ? ' active' : '');
         li.innerHTML = `
           <div>
-            <strong>${index + 1}. ${wp.name}</strong>
+            <strong>${isHome ? 'Home · ' : ''}${index + 1}. ${wp.name}</strong>
             <small>x=${wp.x.toFixed(2)} m · y=${wp.y.toFixed(2)} m · yaw=${wp.yaw.toFixed(2)}</small>
           </div>
           <div class="wp-actions">
+            <button class="mini" data-act="home" data-id="${wp.id}" type="button"
+              title="Mark as home">${isHome ? 'Home ✓' : 'Home'}</button>
             <button class="mini" data-act="up" data-id="${wp.id}" type="button">↑</button>
             <button class="mini" data-act="down" data-id="${wp.id}" type="button">↓</button>
             <button class="mini danger" data-act="del" data-id="${wp.id}" type="button">Delete</button>
@@ -594,6 +1283,15 @@
           if (act === 'del') {
             wpState.waypoints.splice(index, 1);
             if (wpState.selected === id) wpState.selected = null;
+          } else if (act === 'home') {
+            wpState.waypoints.forEach(wp => {
+              if (wp.id === id) {
+                wp.role = wp.role === 'home' ? 'waypoint' : 'home';
+                if (wp.role === 'home') wp.name = 'Home';
+              } else if (wp.role === 'home') {
+                wp.role = 'waypoint';
+              }
+            });
           } else if (act === 'up' && index > 0) {
             const [item] = wpState.waypoints.splice(index, 1);
             wpState.waypoints.splice(index - 1, 0, item);
@@ -619,10 +1317,16 @@
         wpState.map = null;
         wpState.image = null;
         wpState.waypoints = [];
+        wpState.boxes = [];
+        wpState.selected = null;
+        wpState.dirty = false;
+        wpState.keepoutDirty = false;
+        deleteMapButton.disabled = true;
         renderWaypointList();
         drawWaypoints();
         return;
       }
+      deleteMapButton.disabled = false;
       wpState.maps.forEach(map => {
         const option = document.createElement('option');
         option.value = map.name;
@@ -655,40 +1359,62 @@
         if (koResponse.ok) boxes = (await koResponse.json()).boxes || [];
       } catch (_) {}
       wpState.map = meta;
+      preferredMapName = meta.name;
       wpState.image = image;
-      wpState.waypoints = wpPayload.waypoints || [];
+      wpState.waypoints = (wpPayload.waypoints || []).map(wp => ({
+        ...wp,
+        role: wp.role === 'home' ? 'home' : 'waypoint',
+      }));
       wpState.boxes = boxes;
       wpState.selected = null;
+      wpState.draggingWp = null;
       wpState.dirty = false;
       wpState.keepoutDirty = false;
+      wpView.setImage(image.width, image.height);
       wpBadge.textContent = `${meta.name} · ${meta.width}×${meta.height} · ${meta.resolution.toFixed(3)} m/px`;
       wpResult.className = 'hint';
       wpResult.textContent = wpState.waypoints.length
-        ? `Loaded ${wpState.waypoints.length} waypoint(s)`
-        : 'Map ready — click to add waypoints';
+        ? `Loaded ${wpState.waypoints.length} waypoint(s) — click empty map to add more`
+        : 'Map ready — click empty map to add waypoints';
       renderWaypointList();
       drawWaypoints();
     }
+    function hitTestWaypoint(event) {
+      const screen = wpView.screenFromEvent(event);
+      let best = null;
+      let bestDist = 14;
+      wpState.waypoints.forEach(wp => {
+        const mp = worldToPixel(wp.x, wp.y, wpState.map);
+        const p = wpView.toScreen(mp.col, mp.row);
+        const dist = Math.hypot(screen.x - p.x, screen.y - p.y);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = wp;
+        }
+      });
+      return best;
+    }
     wpCanvas.addEventListener('pointerdown', event => {
-      if (!wpState.map) return;
-      const pixel = eventToPixel(event);
+      if (!wpState.map || wpView.gestureActive(event)) return;
+      const pixel = wpView.toMap(event);
       if (wpState.mode === 'keepout') {
         wpCanvas.setPointerCapture(event.pointerId);
-        wpState.drag = { x: pixel.col, y: pixel.row, w: 0, h: 0, ox: pixel.col, oy: pixel.row };
+        wpState.drag = {
+          x: pixel.col, y: pixel.row, w: 0, h: 0,
+          ox: pixel.col, oy: pixel.row,
+        };
+        return;
+      }
+      const hit = hitTestWaypoint(event);
+      if (hit) {
+        wpState.selected = hit.id;
+        wpState.draggingWp = hit.id;
+        wpCanvas.setPointerCapture(event.pointerId);
+        renderWaypointList();
+        drawWaypoints();
         return;
       }
       const world = pixelToWorld(pixel.col, pixel.row, wpState.map);
-      if (wpState.selected) {
-        const current = wpState.waypoints.find(wp => wp.id === wpState.selected);
-        if (current) {
-          current.x = world.x;
-          current.y = world.y;
-          wpState.dirty = true;
-          renderWaypointList();
-          drawWaypoints();
-          return;
-        }
-      }
       const id = `wp${Date.now()}`;
       wpState.waypoints.push({
         id,
@@ -696,21 +1422,40 @@
         x: world.x,
         y: world.y,
         yaw: 0.0,
+        role: 'waypoint',
       });
       wpState.selected = id;
+      wpState.draggingWp = null;
       wpState.dirty = true;
+      wpResult.className = 'hint';
+      wpResult.textContent = `${wpState.waypoints.length} waypoint(s) — click empty map to add more, or Save`;
       renderWaypointList();
       drawWaypoints();
     });
     wpCanvas.addEventListener('pointermove', event => {
-      if (wpState.mode !== 'keepout' || !wpState.drag) return;
-      const pixel = eventToPixel(event);
-      const drag = wpState.drag;
-      drag.x = Math.min(drag.ox, pixel.col);
-      drag.y = Math.min(drag.oy, pixel.row);
-      drag.w = Math.abs(pixel.col - drag.ox);
-      drag.h = Math.abs(pixel.row - drag.oy);
-      drawWaypoints();
+      if (wpView.gestureActive(event) && !wpState.drag && !wpState.draggingWp) return;
+      if (wpState.mode === 'keepout' && wpState.drag) {
+        const pixel = wpView.toMap(event);
+        const drag = wpState.drag;
+        drag.x = Math.min(drag.ox, pixel.col);
+        drag.y = Math.min(drag.oy, pixel.row);
+        drag.w = Math.abs(pixel.col - drag.ox);
+        drag.h = Math.abs(pixel.row - drag.oy);
+        drawWaypoints();
+        return;
+      }
+      if (wpState.draggingWp && wpState.map) {
+        const pixel = wpView.toMap(event);
+        const world = pixelToWorld(pixel.col, pixel.row, wpState.map);
+        const current = wpState.waypoints.find(wp => wp.id === wpState.draggingWp);
+        if (current) {
+          current.x = world.x;
+          current.y = world.y;
+          wpState.dirty = true;
+          renderWaypointList();
+          drawWaypoints();
+        }
+      }
     });
     function finishKeepoutDrag() {
       const drag = wpState.drag;
@@ -721,25 +1466,41 @@
           w: Math.round(drag.w), h: Math.round(drag.h),
         });
         wpState.keepoutDirty = true;
+        wpResult.className = 'hint';
+        wpResult.textContent = `${wpState.boxes.length} keep-out box(es) — click Save keep-out`;
       }
+      renderWaypointList();
       drawWaypoints();
     }
     wpCanvas.addEventListener('pointerup', () => {
       if (wpState.mode === 'keepout') finishKeepoutDrag();
+      if (wpState.draggingWp) {
+        wpState.draggingWp = null;
+        renderWaypointList();
+      }
     });
     wpCanvas.addEventListener('pointercancel', () => {
       if (wpState.mode === 'keepout') finishKeepoutDrag();
+      wpState.draggingWp = null;
     });
     function setWaypointMode(mode) {
       wpState.mode = mode;
       wpState.drag = null;
+      wpState.draggingWp = null;
       modeWaypoint.classList.toggle('active', mode === 'waypoint');
       modeKeepout.classList.toggle('active', mode === 'keepout');
       wpButtons.style.display = mode === 'waypoint' ? '' : 'none';
       keepoutButtons.style.display = mode === 'keepout' ? '' : 'none';
+      if (keepoutRestartHint) {
+        keepoutRestartHint.style.display = mode === 'keepout' ? '' : 'none';
+      }
       wpCaption.textContent = mode === 'waypoint'
-        ? 'Click the map to add waypoints in order. Selected waypoint can be moved by clicking again.'
-        : 'Drag on the map to draw keep-out boxes. Save to write the Nav2 filter mask.';
+        ? 'Click empty map to add a waypoint. Drag a marker to move it. Use pan/zoom tools on the right.'
+        : 'Drag keep-out boxes and save. Restart navigation before changes take effect.';
+      modeHint.textContent = mode === 'waypoint'
+        ? 'Click empty map to add destinations. Drag markers to move. Mark one as Home.'
+        : 'Changes do not affect a running Nav2 stack. Save, then stop and restart navigation.';
+      wpListTitle.textContent = mode === 'waypoint' ? 'Waypoints' : 'Keep-out zones';
       renderWaypointList();
       drawWaypoints();
     }
@@ -750,6 +1511,7 @@
       if (!confirm('Clear all keep-out boxes on this map?')) return;
       wpState.boxes = [];
       wpState.keepoutDirty = true;
+      renderWaypointList();
       drawWaypoints();
     });
     async function saveKeepout() {
@@ -772,7 +1534,10 @@
         wpState.boxes = value.boxes;
         wpState.keepoutDirty = false;
         wpResult.className = 'hint ok';
-        wpResult.textContent = `Saved ${value.boxes.length} keep-out box(es) to ${value.mask}`;
+        wpResult.textContent = value.message
+          || `Saved ${value.boxes.length} keep-out box(es). Restart navigation to apply.`;
+        if (keepoutRestartHint) keepoutRestartHint.style.display = '';
+        renderWaypointList();
         drawWaypoints();
       } catch (error) {
         wpResult.className = 'hint error';
@@ -798,11 +1563,34 @@
         );
         const value = await response.json();
         if (!response.ok) throw new Error(value.error || 'Failed to save waypoints');
-        wpState.waypoints = value.waypoints;
+        wpState.waypoints = value.waypoints.map(wp => ({
+          ...wp,
+          role: wp.role === 'home' ? 'home' : 'waypoint',
+        }));
         wpState.dirty = false;
+        preferredMapName = value.map;
         wpResult.className = 'hint ok';
         wpResult.textContent = `Saved ${value.waypoints.length} waypoint(s) for ${value.map}`;
         await loadMaps(value.map);
+        // Soft-refresh Navigate so Home/waypoints appear without clearing pose.
+        if (navState.map && navState.map.name === value.map) {
+          const prevSelected = navState.selected;
+          navState.waypoints = wpState.waypoints.slice();
+          navState.selected = new Set(
+            navState.waypoints
+              .map(wp => wp.id)
+              .filter(id => prevSelected.has(id) || !prevSelected.size)
+          );
+          if (!navState.selected.size) {
+            navState.selected = new Set(
+              navState.waypoints.filter(wp => wp.role !== 'home').map(wp => wp.id)
+            );
+          }
+          renderNavWpList();
+          drawNav();
+        } else if (!navState.stackRunning) {
+          await navLoadMaps(value.map);
+        }
       } catch (error) {
         wpResult.className = 'hint error';
         wpResult.textContent = error.message;
@@ -815,6 +1603,34 @@
         wpResult.className = 'hint error';
         wpResult.textContent = error.message;
       });
+    });
+    deleteMapButton.addEventListener('click', async () => {
+      const name = wpState.map && wpState.map.name;
+      if (!name) return;
+      if (!confirm(
+        `Permanently delete map "${name}" and its waypoints and keep-out zones?`
+      )) return;
+      deleteMapButton.disabled = true;
+      wpResult.className = 'hint';
+      wpResult.textContent = `Deleting ${name}…`;
+      try {
+        const response = await fetch(
+          `/api/maps/${encodeURIComponent(name)}`,
+          { method: 'DELETE' }
+        );
+        const value = await response.json();
+        if (!response.ok) throw new Error(value.error || 'Failed to delete map');
+        wpState.map = null;
+        wpResult.className = 'hint ok';
+        wpResult.textContent = `Deleted ${name}. Continue mapping, then save a new map.`;
+        await loadMaps();
+        await navLoadMaps();
+      } catch (error) {
+        wpResult.className = 'hint error';
+        wpResult.textContent = error.message;
+      } finally {
+        deleteMapButton.disabled = !wpState.map;
+      }
     });
     mapSelect.addEventListener('change', () => {
       if ((wpState.dirty || wpState.keepoutDirty) && !confirm('Discard unsaved changes?')) {
@@ -850,88 +1666,123 @@
     const navDistance = document.querySelector('#navDistance');
     const navStackPill = document.querySelector('#navStackPill');
     const navActionPill = document.querySelector('#navActionPill');
+    const navPosePill = document.querySelector('#navPosePill');
+    const navPoseHint = document.querySelector('#navPoseHint');
     const setPoseButton = document.querySelector('#setPoseMode');
     const navState = {
       map: null, image: null, waypoints: [], boxes: [],
       selected: new Set(), robot: null, startPose: null,
-      poseMode: false, drag: null,
+      poseMode: false, drag: null, poseCommitted: false,
+      stackRunning: false, actionReady: false,
     };
 
-    function navEventToPixel(event) {
-      const rect = navCanvas.getBoundingClientRect();
-      return {
-        col: (event.clientX - rect.left) * (navCanvas.width / rect.width),
-        row: (event.clientY - rect.top) * (navCanvas.height / rect.height),
-      };
+    const navView = makeViewport(
+      navCanvas,
+      navCanvas.parentElement,
+      document.querySelector('#navZoomLevel'),
+      () => drawNav()
+    );
+    bindViewport(navView, navCanvas, {
+      zoomIn: '#navZoomIn', zoomOut: '#navZoomOut', fit: '#navZoomFit',
+      pan: '#navPanMode', rotate: '#navRotate',
+    });
+    navView.onPinchStart = () => { navState.drag = null; };
+
+    function updateNavPoseUi() {
+      if (navState.poseCommitted) {
+        navPosePill.textContent = 'set';
+        navPosePill.classList.add('on');
+        navPosePill.classList.remove('warn');
+      } else if (navState.poseMode) {
+        navPosePill.textContent = 'click map';
+        navPosePill.classList.add('warn');
+        navPosePill.classList.remove('on');
+      } else {
+        navPosePill.textContent = 'not set';
+        navPosePill.classList.remove('on', 'warn');
+      }
     }
-    function drawArrow(ctx, col, row, yaw, color, len) {
-      // Screen row grows downward, so negate the world yaw's y component.
-      const ex = col + Math.cos(yaw) * len;
-      const ey = row - Math.sin(yaw) * len;
+
+    function drawArrowScreen(ctx, x, y, yaw, color, len) {
+      const ex = x + Math.cos(yaw) * len;
+      const ey = y - Math.sin(yaw) * len;
       ctx.strokeStyle = color;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(col, row);
+      ctx.moveTo(x, y);
       ctx.lineTo(ex, ey);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(col, row, 5, 0, Math.PI * 2);
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
     }
+
     function drawNav() {
       const meta = navState.map;
       const image = navState.image;
-      if (!meta || !image) {
-        navCtx.fillStyle = '#030712';
-        navCtx.fillRect(0, 0, navCanvas.width, navCanvas.height);
-        return;
-      }
-      navCanvas.width = image.width;
-      navCanvas.height = image.height;
-      navCtx.drawImage(image, 0, 0);
+      navView.resize();
+      navCtx.fillStyle = '#030712';
+      navCtx.fillRect(0, 0, navCanvas.width, navCanvas.height);
+      if (!meta || !image) return;
+      const vp = navView;
+      navCtx.imageSmoothingEnabled = vp.scale < 1.5;
+      drawRotatedImage(navCtx, image, vp);
       navState.boxes.forEach(box => {
+        const p = vp.toScreen(box.x, box.y);
+        const q = vp.toScreen(box.x + box.w, box.y + box.h);
+        const x = Math.min(p.x, q.x);
+        const y = Math.min(p.y, q.y);
         navCtx.fillStyle = '#fb718533';
-        navCtx.fillRect(box.x, box.y, box.w, box.h);
+        navCtx.fillRect(x, y, Math.abs(q.x - p.x), Math.abs(q.y - p.y));
         navCtx.strokeStyle = '#fb7185';
         navCtx.lineWidth = 2;
-        navCtx.strokeRect(box.x, box.y, box.w, box.h);
+        navCtx.strokeRect(x, y, Math.abs(q.x - p.x), Math.abs(q.y - p.y));
       });
       navState.waypoints.forEach((wp, index) => {
-        const p = worldToPixel(wp.x, wp.y, meta);
+        const mp = worldToPixel(wp.x, wp.y, meta);
+        const p = vp.toScreen(mp.col, mp.row);
+        const isHome = wp.role === 'home';
         navCtx.beginPath();
-        navCtx.arc(p.col, p.row, 8, 0, Math.PI * 2);
-        navCtx.fillStyle = navState.selected.has(wp.id) ? '#22c55e' : '#64748b';
+        navCtx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+        navCtx.fillStyle = isHome
+          ? '#f59e0b'
+          : (navState.selected.has(wp.id) ? '#22c55e' : '#64748b');
         navCtx.fill();
         navCtx.strokeStyle = '#0b1220';
         navCtx.lineWidth = 2;
         navCtx.stroke();
         navCtx.fillStyle = '#fff';
-        navCtx.font = 'bold 12px Inter, sans-serif';
+        navCtx.font = 'bold 11px Inter, sans-serif';
         navCtx.textAlign = 'center';
         navCtx.textBaseline = 'middle';
-        navCtx.fillText(String(index + 1), p.col, p.row);
+        navCtx.fillText(isHome ? 'H' : String(index + 1), p.x, p.y);
       });
       if (navState.startPose) {
-        const p = worldToPixel(navState.startPose.x, navState.startPose.y, meta);
-        drawArrow(navCtx, p.col, p.row, navState.startPose.yaw, '#f59e0b', 24);
+        const mp = worldToPixel(navState.startPose.x, navState.startPose.y, meta);
+        const p = vp.toScreen(mp.col, mp.row);
+        drawArrowScreen(navCtx, p.x, p.y, navState.startPose.yaw, '#f59e0b', 28);
       }
       if (navState.robot) {
-        const p = worldToPixel(navState.robot.x, navState.robot.y, meta);
-        drawArrow(navCtx, p.col, p.row, navState.robot.yaw, '#38bdf8', 24);
+        const mp = worldToPixel(navState.robot.x, navState.robot.y, meta);
+        const p = vp.toScreen(mp.col, mp.row);
+        drawArrowScreen(navCtx, p.x, p.y, navState.robot.yaw, '#38bdf8', 28);
       }
     }
+
     function renderNavWpList() {
       navWpList.innerHTML = '';
+      document.querySelector('#navWpCount').textContent = navState.waypoints.length;
       if (!navState.waypoints.length) {
-        navWpList.innerHTML = '<li class="hint">This map has no saved waypoints. Add some in the Waypoints tab.</li>';
+        navWpList.innerHTML = '<li class="hint">No saved waypoints. Add them in the Waypoints tab, then Reload.</li>';
         return;
       }
       navState.waypoints.forEach((wp, index) => {
         const li = document.createElement('li');
         const checked = navState.selected.has(wp.id) ? 'checked' : '';
+        const home = wp.role === 'home' ? ' [Home]' : '';
         li.innerHTML = `<input type="checkbox" data-id="${wp.id}" ${checked}>
-          <div><strong>${index + 1}. ${wp.name}</strong>
+          <div><strong>${index + 1}. ${wp.name}${home}</strong>
           <small style="color:var(--muted)"> x=${wp.x.toFixed(2)} y=${wp.y.toFixed(2)}</small></div>`;
         li.querySelector('input').addEventListener('change', event => {
           if (event.target.checked) navState.selected.add(wp.id);
@@ -941,10 +1792,18 @@
         navWpList.appendChild(li);
       });
     }
+
     async function navLoadMaps(preferred) {
       const response = await fetch('/api/maps', { cache: 'no-store' });
       const value = await response.json();
       if (!response.ok) throw new Error(value.error || 'Failed to list maps');
+      let activeNavMap = null;
+      try {
+        const status = await (
+          await fetch('/api/nav/status', { cache: 'no-store' })
+        ).json();
+        if (status.stack_running) activeNavMap = status.map;
+      } catch (_) {}
       navMapSelect.innerHTML = '';
       const maps = value.maps || [];
       if (!maps.length) {
@@ -958,10 +1817,13 @@
         option.textContent = `${map.name} (${map.waypoint_count} wp)`;
         navMapSelect.appendChild(option);
       });
-      const chosen = preferred || (navState.map && navState.map.name) || maps[0].name;
+      const fromWp = wpState.map && wpState.map.name;
+      const chosen = activeNavMap || preferred || fromWp
+        || (navState.map && navState.map.name) || maps[0].name;
       navMapSelect.value = chosen;
       await navSelectMap(chosen);
     }
+
     async function navSelectMap(name) {
       if (!name) return;
       const metaResponse = await fetch(`/api/maps/${encodeURIComponent(name)}/meta`, { cache: 'no-store' });
@@ -969,7 +1831,10 @@
       if (!metaResponse.ok) throw new Error(meta.error || 'Failed to load meta');
       const image = new Image();
       image.src = `/api/maps/${encodeURIComponent(name)}/image.png?t=${Date.now()}`;
-      await new Promise((res, rej) => { image.onload = res; image.onerror = () => rej(new Error('image load failed')); });
+      await new Promise((res, rej) => {
+        image.onload = res;
+        image.onerror = () => rej(new Error('image load failed'));
+      });
       const wpPayload = await (await fetch(`/api/maps/${encodeURIComponent(name)}/waypoints`, { cache: 'no-store' })).json();
       let boxes = [];
       try {
@@ -977,27 +1842,44 @@
         if (ko.ok) boxes = (await ko.json()).boxes || [];
       } catch (_) {}
       navState.map = meta;
+      preferredMapName = meta.name;
       navState.image = image;
-      navState.waypoints = wpPayload.waypoints || [];
+      navState.waypoints = (wpPayload.waypoints || []).map(wp => ({
+        ...wp,
+        role: wp.role === 'home' ? 'home' : 'waypoint',
+      }));
       navState.boxes = boxes;
-      navState.selected = new Set(navState.waypoints.map(wp => wp.id));
+      // Pre-select destinations; Home remains listed and selectable (Go home / checkbox).
+      navState.selected = new Set(
+        navState.waypoints.filter(wp => wp.role !== 'home').map(wp => wp.id)
+      );
       navState.startPose = null;
+      navState.poseCommitted = false;
       navBadge.textContent = `${meta.name} · ${meta.width}×${meta.height}`;
+      navView.setImage(image.width, image.height);
+      updateNavPoseUi();
       renderNavWpList();
       drawNav();
     }
+
     navCanvas.addEventListener('pointerdown', event => {
-      if (!navState.map || !navState.poseMode) return;
+      if (!navState.map || !navState.poseMode || navView.gestureActive(event)) return;
       navCanvas.setPointerCapture(event.pointerId);
-      const pixel = navEventToPixel(event);
+      const pixel = navView.toMap(event);
       const world = pixelToWorld(pixel.col, pixel.row, navState.map);
-      navState.startPose = { x: world.x, y: world.y, yaw: 0.0, px: pixel.col, py: pixel.row };
-      navState.drag = pixel;
+      navState.startPose = {
+        x: world.x, y: world.y, yaw: 0.0,
+        px: pixel.col, py: pixel.row,
+      };
+      navState.drag = { ...pixel, active: true };
+      navState.poseCommitted = false;
+      updateNavPoseUi();
       drawNav();
     });
     navCanvas.addEventListener('pointermove', event => {
-      if (!navState.drag || !navState.startPose) return;
-      const pixel = navEventToPixel(event);
+      if (!navState.drag || !navState.drag.active || !navState.startPose) return;
+      if (navView.gestureActive(event)) return;
+      const pixel = navView.toMap(event);
       const dx = pixel.col - navState.drag.col;
       const dy = pixel.row - navState.drag.row;
       if (Math.hypot(dx, dy) > 3) {
@@ -1006,8 +1888,10 @@
       drawNav();
     });
     async function commitStartPose() {
+      const wasDragging = navState.drag && navState.drag.active;
+      if (navState.drag) navState.drag.active = false;
       navState.drag = null;
-      if (!navState.startPose || !navState.map) return;
+      if (!wasDragging || !navState.startPose || !navState.map || !navState.poseMode) return;
       try {
         const response = await fetch('/api/nav/initial_pose', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1020,22 +1904,47 @@
         });
         const value = await response.json();
         if (!response.ok) throw new Error(value.error || 'Failed to set pose');
+        navState.poseCommitted = true;
+        navState.poseMode = false;
+        setPoseButton.classList.remove('active');
+        updateNavPoseUi();
+        navPoseHint.textContent = 'Pose set. You can run a mission or Go home.';
+        navCaption.textContent = 'Pose set. Select waypoints and run the mission.';
         navResult.className = 'hint ok';
         navResult.textContent = 'Initial pose sent to AMCL.';
+        drawNav();
       } catch (error) {
         navResult.className = 'hint error';
         navResult.textContent = error.message;
       }
     }
     navCanvas.addEventListener('pointerup', commitStartPose);
-    navCanvas.addEventListener('pointercancel', commitStartPose);
+    navCanvas.addEventListener('pointercancel', () => {
+      if (navState.drag) navState.drag.active = false;
+      navState.drag = null;
+    });
+
     setPoseButton.addEventListener('click', () => {
+      if (!navState.stackRunning) {
+        navResult.className = 'hint error';
+        navResult.textContent = 'Start navigation first (step 2).';
+        return;
+      }
       navState.poseMode = !navState.poseMode;
       setPoseButton.classList.toggle('active', navState.poseMode);
-      navCaption.textContent = navState.poseMode
-        ? 'Pose mode ON: click the map at the robot location and drag toward its heading.'
-        : 'Start the navigation stack, then set the start pose and run a mission.';
+      if (navState.poseMode) {
+        navView.panMode = false;
+        document.querySelector('#navPanMode').classList.remove('active');
+        navCanvas.style.cursor = 'crosshair';
+        navCaption.textContent = 'Pose mode ON: click robot location, drag to aim heading.';
+        navPoseHint.textContent = 'Click the map where the robot is, then drag to aim heading.';
+      } else {
+        navCaption.textContent = 'Follow the steps: start navigation, set pose, run mission.';
+        navPoseHint.textContent = 'Click “Set pose on map”, then click/drag on the map.';
+      }
+      updateNavPoseUi();
     });
+
     async function navPost(url, body) {
       const response = await fetch(url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1049,71 +1958,215 @@
       navResult.className = 'hint';
       navResult.textContent = pending;
       try {
-        await fn();
+        const result = await fn();
         navResult.className = 'hint ok';
-        navResult.textContent = 'Done.';
+        navResult.textContent = (result && result.message) || 'Done.';
+        return result;
+      } catch (error) {
+        navResult.className = 'hint error';
+        navResult.textContent = error.message;
+        return null;
+      }
+    }
+    async function refreshNavStatus() {
+      const value = await (await fetch('/api/nav/status', { cache: 'no-store' })).json();
+      navState.stackRunning = !!value.stack_running;
+      navState.actionReady = !!value.action_server_ready;
+      navState.robot = value.robot || null;
+      navMapSelect.disabled = !!value.stack_running;
+      if (
+        value.stack_running && value.map
+        && (!navState.map || navState.map.name !== value.map)
+      ) {
+        await navSelectMap(value.map);
+        navMapSelect.value = value.map;
+      }
+      navStackPill.textContent = value.stack_running ? 'running' : 'stopped';
+      navStackPill.classList.toggle('on', !!value.stack_running);
+      navActionPill.textContent = value.action_server_ready ? 'ready' : 'no';
+      navActionPill.classList.toggle('on', !!value.action_server_ready);
+      navMessage.textContent = value.message || '–';
+      navProgress.textContent = value.total_waypoints
+        ? `${value.current_waypoint || 0}/${value.total_waypoints}` : '–';
+      navDistance.textContent = value.distance_remaining_m != null
+        ? `${value.distance_remaining_m.toFixed(2)} m` : '–';
+      return value;
+    }
+    /** Start Nav2 if needed and wait until the action server is ready. */
+    async function ensureNavReady() {
+      const status = await refreshNavStatus();
+      if (status.stack_running && status.action_server_ready) return status;
+      navResult.className = 'hint';
+      navResult.textContent = 'Navigation is not running — starting now (about 30s)…';
+      const result = await navPost('/api/nav/start', { map: navState.map.name });
+      navState.stackRunning = true;
+      navState.actionReady = !!result.action_server_ready;
+      // Fresh AMCL — previous pose is invalid.
+      navState.poseCommitted = false;
+      navState.startPose = null;
+      navState.poseMode = true;
+      setPoseButton.classList.add('active');
+      updateNavPoseUi();
+      await refreshNavStatus();
+      return result;
+    }
+    function missionWaypoints(ordered) {
+      return ordered.map(wp => ({ x: wp.x, y: wp.y, yaw: wp.yaw || 0 }));
+    }
+    async function dispatchMission(ordered, pendingLabel) {
+      if (!navState.map) return;
+      if (!ordered.length) {
+        navResult.className = 'hint error';
+        navResult.textContent = 'Select at least one waypoint.';
+        return;
+      }
+      try {
+        navResult.className = 'hint';
+        navResult.textContent = pendingLabel || 'Preparing mission…';
+        await ensureNavReady();
+        if (!navState.poseCommitted) {
+          navState.poseMode = true;
+          setPoseButton.classList.add('active');
+          updateNavPoseUi();
+          navCaption.textContent = 'Click the map at the robot, drag to aim heading, then press Run again.';
+          navResult.className = 'hint error';
+          navResult.textContent = 'Navigation is ready. Set the robot pose on the map first, then press Run again.';
+          return;
+        }
+        navResult.textContent = 'Dispatching mission…';
+        const result = await navPost('/api/nav/mission', {
+          map: navState.map.name,
+          waypoints: missionWaypoints(ordered),
+        });
+        navResult.className = 'hint ok';
+        navResult.textContent = `Mission started with ${result.waypoints} waypoint(s)…`;
+        // Catch immediate planner aborts so the user sees a clear reason.
+        for (let i = 0; i < 10; i += 1) {
+          await new Promise(resolve => setTimeout(resolve, 400));
+          const status = await refreshNavStatus();
+          if (status.mission_active) {
+            navResult.textContent = 'Navigating…';
+            return;
+          }
+          if (status.last_result) {
+            const msg = status.message || status.last_result;
+            if (String(msg).includes('abort') || String(msg).includes('reject')) {
+              navResult.className = 'hint error';
+              navResult.textContent = msg;
+            } else {
+              navResult.className = 'hint ok';
+              navResult.textContent = msg;
+            }
+            return;
+          }
+        }
       } catch (error) {
         navResult.className = 'hint error';
         navResult.textContent = error.message;
       }
     }
-    document.querySelector('#startNav').addEventListener('click', () => {
+
+    document.querySelector('#startNav').addEventListener('click', async () => {
       if (!navState.map) return;
-      navAction(() => navPost('/api/nav/start', { map: navState.map.name }),
-        'Starting navigation stack (this stops SLAM mapping)…');
+      const result = await navAction(
+        () => ensureNavReady(),
+        'Starting navigation (can take ~30s on the Pi; this stops SLAM)…'
+      );
+      if (result) {
+        navCaption.textContent = 'Nav ready. Click the map at the robot and drag to aim heading.';
+        navPoseHint.textContent = 'Click robot location on the map, drag for heading, then run mission.';
+        navResult.className = 'hint ok';
+        navResult.textContent = result.message || 'Navigation stack ready. Now set pose (step 3).';
+      }
     });
-    document.querySelector('#stopNav').addEventListener('click', () =>
-      navAction(() => navPost('/api/nav/stop'), 'Stopping navigation stack…'));
+    document.querySelector('#stopNav').addEventListener('click', async () => {
+      const result = await navAction(() => navPost('/api/nav/stop'), 'Stopping navigation stack…');
+      navState.stackRunning = false;
+      navState.actionReady = false;
+      navState.poseCommitted = false;
+      updateNavPoseUi();
+      await refreshNavStatus().catch(() => {});
+      navResult.className = 'hint';
+      navResult.textContent =
+        'Navigation stopped. Mapping remains paused; restart the mapping stack before creating or saving another map.';
+      return result;
+    });
     document.querySelector('#cancelMission').addEventListener('click', () =>
       navAction(() => navPost('/api/nav/cancel'), 'Cancelling mission…'));
     document.querySelector('#navEStop').addEventListener('click', async () => {
       try { await fetch('/api/stop', { method: 'POST', keepalive: true }); } catch (_) {}
       navAction(() => navPost('/api/nav/cancel'), 'Emergency stop…');
     });
+
     document.querySelector('#runMission').addEventListener('click', () => {
-      if (!navState.map) return;
       const ordered = navState.waypoints.filter(wp => navState.selected.has(wp.id));
       if (!ordered.length) {
         navResult.className = 'hint error';
         navResult.textContent = 'Select at least one waypoint.';
         return;
       }
-      if (!confirm(`Drive autonomously through ${ordered.length} waypoint(s)?`)) return;
-      navAction(() => navPost('/api/nav/mission', {
-        map: navState.map.name,
-        waypoints: ordered.map(wp => ({ x: wp.x, y: wp.y, yaw: wp.yaw })),
-      }), 'Dispatching mission…');
+      if (!confirm(`Drive autonomously through ${ordered.length} waypoint(s)?\n\nIf navigation is not started yet, it will start automatically.`)) return;
+      dispatchMission(ordered, 'Preparing mission…');
+    });
+    document.querySelector('#goHome').addEventListener('click', () => {
+      const home = navState.waypoints.find(wp => wp.role === 'home');
+      if (!home) {
+        navResult.className = 'hint error';
+        navResult.textContent = 'No Home set. Mark one waypoint as Home in the Waypoints tab.';
+        return;
+      }
+      if (!confirm(`Drive home to (${home.x.toFixed(2)}, ${home.y.toFixed(2)})?`)) return;
+      dispatchMission([home], 'Going home…');
+    });
+    document.querySelector('#navSelectAll').addEventListener('click', () => {
+      navState.waypoints.forEach(wp => navState.selected.add(wp.id));
+      renderNavWpList();
+      drawNav();
+    });
+    document.querySelector('#navSelectNone').addEventListener('click', () => {
+      navState.selected.clear();
+      renderNavWpList();
+      drawNav();
     });
     document.querySelector('#navReload').addEventListener('click', () =>
-      navLoadMaps().catch(error => {
+      navLoadMaps(preferredMapName || undefined).catch(error => {
         navResult.className = 'hint error';
         navResult.textContent = error.message;
       }));
-    navMapSelect.addEventListener('change', () =>
-      navSelectMap(navMapSelect.value).catch(error => {
+    navMapSelect.addEventListener('change', async () => {
+      const name = navMapSelect.value;
+      try {
+        const status = await refreshNavStatus();
+        if (status.stack_running && status.map && status.map !== name) {
+          navMapSelect.value = status.map;
+          navResult.className = 'hint error';
+          navResult.textContent =
+            `Navigation is bound to map "${status.map}". Stop navigation before switching maps.`;
+          return;
+        }
+        preferredMapName = name;
+        await navSelectMap(name);
+      } catch (error) {
         navResult.className = 'hint error';
         navResult.textContent = error.message;
-      }));
+      }
+    });
+
     setInterval(async () => {
       if (!document.querySelector('#tab-navigate').classList.contains('active')) return;
       try {
-        const value = await (await fetch('/api/nav/status', { cache: 'no-store' })).json();
-        navStackPill.textContent = value.stack_running ? 'running' : 'stopped';
-        navStackPill.classList.toggle('on', !!value.stack_running);
-        navActionPill.textContent = value.action_server_ready ? 'ready' : 'no';
-        navActionPill.classList.toggle('on', !!value.action_server_ready);
-        navMessage.textContent = value.message || '–';
-        navProgress.textContent = value.total_waypoints
-          ? `${value.current_waypoint || 0}/${value.total_waypoints}` : '–';
-        navDistance.textContent = value.distance_remaining_m != null
-          ? `${value.distance_remaining_m.toFixed(2)} m` : '–';
-        navState.robot = value.robot || null;
+        const value = await refreshNavStatus();
         if (navState.map) drawNav();
+        if (value.mission_active) {
+          navResult.className = 'hint ok';
+          navResult.textContent = value.message || 'Navigating…';
+        }
       } catch (_) {}
     }, 1000);
 
     centerKnob();
     updateReadout();
+    updateNavPoseUi();
     loadMaps().catch(() => {});
   </script>
 </body>

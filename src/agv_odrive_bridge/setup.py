@@ -17,6 +17,10 @@ setup(
         ('share/' + package_name + '/docs', glob('docs/*.md')),
         ('share/' + package_name + '/systemd', glob('systemd/*.service')),
         ('share/' + package_name + '/web', glob('web/*.html')),
+        # Lightweight Nav2 BTs (no spin/backup); required by agv_navigation.launch.py.
+        ('share/' + package_name + '/behavior_trees', glob('behavior_trees/*.xml')),
+        # Boot helper used by agv-mapping-stack.service ExecStartPre.
+        ('share/' + package_name + '/scripts', glob('scripts/*')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,

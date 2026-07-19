@@ -1,9 +1,11 @@
 [Unit]
 Description=AGV full mapping stack (base+motion, description, SLAM, web control UI)
+Documentation=file:///home/rpi4/rpi4_ws/src/agv_odrive_bridge/../../docs/BOOT_STACK.md
 After=network-online.target pi-sensor-dashboard.service agv-lidar.service agv-camera.service
 Wants=network-online.target agv-camera.service
 Requires=pi-sensor-dashboard.service agv-lidar.service
-Conflicts=agv-odom.service agv-odrive-bridge.service agv-slam.service
+# Legacy units (must stay disabled/masked): old simple_robot odom/slam and odometry-only bridge.
+Conflicts=agv-odom.service agv-slam.service agv-odrive-bridge.service
 
 [Service]
 Type=simple
@@ -12,7 +14,14 @@ WorkingDirectory=/home/rpi4/rpi4_ws
 Environment=ROS_DOMAIN_ID=30
 Environment=ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
 Environment=PYTHONUNBUFFERED=1
+# Clear leftover Nav2/map_server from a previous session before mapping boot.
+# Prefer the colcon-installed copy (built with the package); fall back to workspace scripts/.
+ExecStartPre=/bin/bash -c '/home/rpi4/rpi4_ws/install/agv_odrive_bridge/share/agv_odrive_bridge/scripts/pi_kill_nav_orphans.sh || /home/rpi4/rpi4_ws/scripts/pi_kill_nav_orphans.sh'
+# Single boot launch: see docs/BOOT_STACK.md
 ExecStart=/bin/bash -lc "source /opt/ros/jazzy/setup.bash && source /home/rpi4/rpi4_ws/install/setup.bash && exec ros2 launch agv_odrive_bridge agv_autostart.launch.py"
+# Re-acquire ODrive in the background (find_any blocks the dashboard while searching).
+ExecStartPost=/bin/bash -lc 'curl -sf --max-time 15 -X POST -H Content-Type:application/json -d {} http://127.0.0.1:8081/api/connect >/dev/null 2>&1 &'
+# Zero motors on stop; does not permanently disconnect USB ownership.
 ExecStop=/usr/bin/curl --silent --max-time 2 --request POST --header Content-Type:application/json --data {} http://127.0.0.1:8081/api/stop
 Restart=on-failure
 RestartSec=5

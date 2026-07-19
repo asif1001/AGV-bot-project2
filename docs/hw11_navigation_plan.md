@@ -13,8 +13,9 @@ Status: IMPLEMENTED (software), PENDING on-robot verification.
 ## Stack layout
 
 - `config/nav2_params.yaml` — AMCL, planner (NavFn), controller (DWB, diff-drive,
-  0.22 m/s / 0.8 rad/s caps), global/local costmaps, keep-out filter, and the
-  collision monitor.
+  0.15 m/s / 0.40 rad/s caps aligned with ODrive), global/local costmaps,
+  keep-out filter, and the collision monitor. AMCL waits for `/initialpose`
+  (`set_initial_pose: false`).
 - `launch/agv_navigation.launch.py` — map_server + AMCL + controller/planner/
   behavior/bt_navigator/waypoint_follower + costmap filter mask servers +
   collision monitor, all under two lifecycle managers.
@@ -46,8 +47,12 @@ Status: IMPLEMENTED (software), PENDING on-robot verification.
   state, action-server readiness, progress, distance remaining, and live robot pose.
 
 Note: SLAM (mapping) and AMCL (navigation) both own the map->odom transform, so
-they are mutually exclusive. "Start navigation" kills the SLAM node; to map again,
-restart the mapping stack (`sudo systemctl restart agv-mapping-stack`).
+they are mutually exclusive. "Start navigation" kills the SLAM node. Stopping
+navigation does **not** auto-restart SLAM (unsafe map→odom overlap). To map
+again, restart the mapping stack (`sudo systemctl restart agv-mapping-stack`).
+Keep-out mask edits also require Stop → Start navigation to reload into Nav2.
+Drive-tab teleop is blocked while the nav stack is running so `/cmd_vel` cannot
+bypass `collision_monitor`.
 
 ## On-robot verification (guarded — WHEELS RAISED FIRST)
 

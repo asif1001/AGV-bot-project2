@@ -82,17 +82,21 @@ def _launch_setup(context, *args, **kwargs):
     lifecycle_nodes = [
         'map_server',
         'amcl',
-        'controller_server',
-        'planner_server',
-        'behavior_server',
-        'bt_navigator',
-        'waypoint_follower',
+        # Keep-out filter publishers before costmaps that subscribe to them.
         'filter_mask_server',
         'costmap_filter_info_server',
+        'controller_server',
+        'planner_server',
+        'bt_navigator',
     ]
 
     common = [params_file, {'use_sim_time': False}]
     nav_remap = [('cmd_vel', 'cmd_vel_nav')]
+    share = get_package_share_directory('agv_odrive_bridge')
+    bt_to_pose = os.path.join(share, 'behavior_trees', 'navigate_to_pose_simple.xml')
+    bt_through = os.path.join(
+        share, 'behavior_trees', 'navigate_through_poses_simple.xml'
+    )
 
     nodes = [
         Node(
@@ -106,43 +110,6 @@ def _launch_setup(context, *args, **kwargs):
             package='nav2_amcl',
             executable='amcl',
             name='amcl',
-            output='screen',
-            parameters=common,
-        ),
-        Node(
-            package='nav2_controller',
-            executable='controller_server',
-            name='controller_server',
-            output='screen',
-            parameters=common,
-            remappings=nav_remap,
-        ),
-        Node(
-            package='nav2_planner',
-            executable='planner_server',
-            name='planner_server',
-            output='screen',
-            parameters=common,
-        ),
-        Node(
-            package='nav2_behaviors',
-            executable='behavior_server',
-            name='behavior_server',
-            output='screen',
-            parameters=common,
-            remappings=nav_remap,
-        ),
-        Node(
-            package='nav2_bt_navigator',
-            executable='bt_navigator',
-            name='bt_navigator',
-            output='screen',
-            parameters=common,
-        ),
-        Node(
-            package='nav2_waypoint_follower',
-            executable='waypoint_follower',
-            name='waypoint_follower',
             output='screen',
             parameters=common,
         ),
@@ -162,6 +129,35 @@ def _launch_setup(context, *args, **kwargs):
             parameters=common,
         ),
         Node(
+            package='nav2_controller',
+            executable='controller_server',
+            name='controller_server',
+            output='screen',
+            parameters=common,
+            remappings=nav_remap,
+        ),
+        Node(
+            package='nav2_planner',
+            executable='planner_server',
+            name='planner_server',
+            output='screen',
+            parameters=common,
+        ),
+        Node(
+            package='nav2_bt_navigator',
+            executable='bt_navigator',
+            name='bt_navigator',
+            output='screen',
+            parameters=[
+                params_file,
+                {'use_sim_time': False},
+                {
+                    'default_nav_to_pose_bt_xml': bt_to_pose,
+                    'default_nav_through_poses_bt_xml': bt_through,
+                },
+            ],
+        ),
+        Node(
             package='nav2_collision_monitor',
             executable='collision_monitor',
             name='collision_monitor',
@@ -175,6 +171,7 @@ def _launch_setup(context, *args, **kwargs):
             output='screen',
             parameters=[{'use_sim_time': False},
                         {'autostart': autostart.lower() == 'true'},
+                        {'bond_timeout': 0.0},
                         {'node_names': lifecycle_nodes}],
         ),
         Node(
@@ -184,6 +181,7 @@ def _launch_setup(context, *args, **kwargs):
             output='screen',
             parameters=[{'use_sim_time': False},
                         {'autostart': autostart.lower() == 'true'},
+                        {'bond_timeout': 0.0},
                         {'node_names': ['collision_monitor']}],
         ),
     ]

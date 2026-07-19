@@ -1,8 +1,17 @@
 """
 Full AGV stack for boot: base (motion), description, SLAM, and web UI.
 
-LiDAR is provided by the separate agv-lidar.service, so start_lidar is false
-here to keep a single /scan publisher.
+This is the ONLY launch started by agv-mapping-stack.service.
+
+Provides:
+  - /odom, /tf from odrive_base_node
+  - /tf_static, /robot_description from robot_state_publisher
+  - /map from slam_toolbox
+  - HTTP UI on :8090 (mapping_web_server)
+
+LiDAR (/scan) comes from the separate agv-lidar.service (start_lidar:=false).
+Navigation (AMCL/Nav2) is NOT started here — use the web Navigate tab.
+See docs/BOOT_STACK.md.
 """
 
 from pathlib import Path

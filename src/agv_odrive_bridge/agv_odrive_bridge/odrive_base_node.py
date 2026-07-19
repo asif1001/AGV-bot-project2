@@ -98,7 +98,7 @@ class OdriveBaseNode(Node):
         self.declare_parameter('cmd_vel_topic', '/cmd_vel')
         self.declare_parameter('rate_hz', 30.0)
         self.declare_parameter('cmd_timeout_s', 0.5)
-        self.declare_parameter('max_linear_mps', 0.15)
+        self.declare_parameter('max_linear_mps', 0.20)
         self.declare_parameter('max_angular_radps', 0.4)
         self.declare_parameter('max_wheel_turns_per_sec', 0.6)
         self.declare_parameter('max_encoder_delta_turns', 2.0)
@@ -135,6 +135,8 @@ class OdriveBaseNode(Node):
         self._cmd_angular = 0.0
         self._rejected = 0
         self._stopped_for_timeout = False
+        self._encoders_ok = False
+        self._last_encoder_warn_mono = 0.0
 
         qos = QoSProfile(
             reliability=ReliabilityPolicy.RELIABLE,
@@ -223,26 +225,57 @@ class OdriveBaseNode(Node):
             self.get_logger().error(f'drive command failed: {exc}')
             self._force_stop('drive command failure')
 
+    def _warn_encoders(self, detail: str) -> None:
+        """Throttle encoder-loss warnings so a dead ODrive cannot flood the journal."""
+        now = time.monotonic()
+        if now - self._last_encoder_warn_mono < 5.0:
+            return
+        self._last_encoder_warn_mono = now
+        was_ok = self._encoders_ok
+        self._encoders_ok = False
+        if was_ok:
+            self.get_logger().error(
+                f'ODrive encoders lost ({detail}) — holding last pose so /odom TF stays alive'
+            )
+        else:
+            self.get_logger().warning(
+                f'ODrive encoders unavailable ({detail}) — publishing stationary /odom'
+            )
+
     def _on_timer(self) -> None:
         self._apply_cmd()
         try:
             enc = self._client.get_json('/api/encoders')
         except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
-            self.get_logger().warning(f'encoder read failed: {exc}')
+            self._warn_encoders(str(exc))
+            # Keep odom→base_footprint alive so SLAM/Nav2 can still process /scan.
+            self._publish_odom(0.0, 0.0)
             return
 
         if not enc.get('ok', False):
-            self.get_logger().warning(f"encoders not ok: {enc.get('error')}")
+            self._warn_encoders(str(enc.get('error', 'not ok')))
+            self._publish_odom(0.0, 0.0)
             return
 
         try:
             a0 = float(enc['a0'])
             a1 = float(enc['a1'])
         except (KeyError, TypeError, ValueError) as exc:
-            self.get_logger().warning(f'invalid encoder payload: {exc}')
+            self._warn_encoders(f'invalid payload: {exc}')
+            self._publish_odom(0.0, 0.0)
             return
 
         now = time.monotonic()
+        if not self._encoders_ok:
+            self.get_logger().info('ODrive encoders restored')
+            self._encoders_ok = True
+            # Resync baselines after a disconnect so the first delta is not a jump.
+            self._prev_a0 = a0
+            self._prev_a1 = a1
+            self._prev_mono = now
+            self._publish_odom(0.0, 0.0)
+            return
+
         if self._prev_a0 is None or self._prev_a1 is None or self._prev_mono is None:
             self._prev_a0 = a0
             self._prev_a1 = a1

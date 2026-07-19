@@ -22,10 +22,10 @@ agv_odrive_base:
     rate_hz: 30.0
     cmd_timeout_s: 0.5
 
-    # Conservative limits until floor calibration passes.
-    max_linear_mps: 0.15
+    # Teleop/Nav ceiling: 20% of ~1.0 m/s hoverboard capability.
+    max_linear_mps: 0.20
     max_angular_radps: 0.40
-    max_wheel_turns_per_sec: 0.60
+    max_wheel_turns_per_sec: 0.45
     max_encoder_delta_turns: 2.0
 
     # Keep false until a deliberate lifted-wheel cmd_vel test is requested.

@@ -29,6 +29,7 @@ amcl:
     recovery_alpha_slow: 0.0
     robot_model_type: "nav2_amcl::DifferentialMotionModel"
     tf_broadcast: true
+    # Wait for the operator's /initialpose selection in the Navigate tab.
     set_initial_pose: false
     always_reset_initial_pose: false
 
@@ -39,7 +40,12 @@ bt_navigator:
     robot_base_frame: base_footprint
     odom_topic: /odom
     bt_loop_duration: 10
-    default_server_timeout: 20
+    # Pi is slow to acknowledge FollowPath goals; 20 ms times out mid-drive
+    # and falsely reports "aborted" even though the controller reaches goal.
+    default_server_timeout: 2000
+    wait_for_service_timeout: 3000
+    # Lightweight BTs without spin/backup (no behavior_server on the Pi).
+    # Paths are overridden again in agv_navigation.launch.py to absolute share paths.
     navigators: ["navigate_to_pose", "navigate_through_poses"]
     navigate_to_pose:
       plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
@@ -71,11 +77,12 @@ controller_server:
       debug_trajectory_details: true
       min_vel_x: 0.0
       min_vel_y: 0.0
-      max_vel_x: 0.22
+      # Aligned downward with odrive_base.yaml (0.15 m/s, 0.40 rad/s).
+      max_vel_x: 0.20
       max_vel_y: 0.0
-      max_vel_theta: 0.8
+      max_vel_theta: 0.40
       min_speed_xy: 0.0
-      max_speed_xy: 0.22
+      max_speed_xy: 0.20
       min_speed_theta: 0.0
       acc_lim_x: 0.5
       acc_lim_y: 0.0
@@ -188,7 +195,7 @@ planner_server:
     planner_plugins: ["GridBased"]
     GridBased:
       plugin: "nav2_navfn_planner::NavfnPlanner"
-      tolerance: 0.5
+      tolerance: 1.0
       use_astar: false
       allow_unknown: true
 
@@ -224,7 +231,7 @@ behavior_server:
     robot_base_frame: base_footprint
     transform_tolerance: 0.5
     simulate_ahead_time: 2.0
-    max_rotational_vel: 0.8
+    max_rotational_vel: 0.40
     min_rotational_vel: 0.2
     rotational_acc_lim: 1.5
 
@@ -245,8 +252,8 @@ velocity_smoother:
     smoothing_frequency: 20.0
     scale_velocities: false
     feedback: "OPEN_LOOP"
-    max_velocity: [0.22, 0.0, 0.8]
-    min_velocity: [-0.22, 0.0, -0.8]
+    max_velocity: [0.20, 0.0, 0.40]
+    min_velocity: [-0.20, 0.0, -0.40]
     max_accel: [0.5, 0.0, 1.5]
     max_decel: [-0.5, 0.0, -1.5]
     odom_topic: "odom"
