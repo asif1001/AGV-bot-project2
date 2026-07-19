@@ -1,23 +1,17 @@
-# Colcon / ROS build outputs
+# ROS2 generated folders
 build/
 install/
 log/
 
+# VS Code
+.vscode/
+
+# CLion
+.idea/
+
 # Python
 __pycache__/
-*.py[cod]
-*$py.class
-.pytest_cache/
-*.egg-info/
+*.pyc
 
-# Env / secrets
-.env
-.env.*
-!.env.example
-
-# Vendor clone (large third-party tree; track via own repo)
-src/linorobot2/
-
-# Editor / OS
-*.swp
+# Linux
 .DS_Store
